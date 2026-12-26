@@ -1,0 +1,20 @@
+moves,reply,score,also_good,reach_pct,opening
+,e4,0.175,d4 c4 Nf3 g3,100.0,
+e4 e5,Nf3,0.190,Nc3,46.0,King's Pawn Game
+e4 e5 Nf3 Nc6,Bc4,0.130,Bb5,29.3,King's Knight Opening: Normal Variation
+e4 e5 Nf3 d6,d4,0.565,,7.7,Philidor Defense
+e4 e5 Nf3 Nf6,Nxe5,0.300,d4,4.9,Petrov's Defense
+e4 c5,Nf3,0.225,Nc3,17.1,Sicilian Defense
+e4 c5 Nf3 Nc6,d4,0.285,Bb5 Nc3,7.8,Sicilian Defense: Old Sicilian
+e4 c5 Nf3 d6,d4,0.265,,5.2,Sicilian Defense: Modern Variations
+e4 c5 Nf3 e6,d4,0.375,Nc3,2.6,Sicilian Defense: French Variation
+e4 e6,d4,0.380,Nc3,9.6,French Defense
+e4 e6 d4 d5,e5,0.240,Nc3,5.9,French Defense
+e4 d5,exd5,0.515,,9.1,Scandinavian Defense
+e4 d5 exd5 Qxd5,Nc3,0.495,,6.6,Scandinavian Defense: Mieses-Kotrč Variation
+e4 c6,d4,0.275,Nf3 Nc3 c3,6.7,Caro-Kann Defense
+e4 c6 d4 d5,e5,0.290,Nc3,6.2,Caro-Kann Defense
+e4 d6,d4,0.425,,3.1,Pirc Defense
+e4 g6,d4,0.515,Nf3,2.9,Modern Defense
+e4 g6 d4 Bg7,Nf3,0.425,Nc3 c4 h3,2.6,Modern Defense
+e4 b6,d4,0.815,,2.1,Owen Defense

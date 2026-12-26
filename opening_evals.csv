@@ -1,0 +1,101 @@
+opening,ply,moves,score,mate,depth,fen
+"Ruy Lopez, Closed",1,1. e4,0.18,,70,rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
+"Ruy Lopez, Closed",2,1. e4 e5,0.22,,65,rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2
+"Ruy Lopez, Closed",3,1. e4 e5 2. Nf3,0.18,,65,rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2
+"Ruy Lopez, Closed",4,1. e4 e5 2. Nf3 Nc6,0.22,,65,r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3
+"Ruy Lopez, Closed",5,1. e4 e5 2. Nf3 Nc6 3. Bb5,0.15,,65,r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3
+"Ruy Lopez, Closed",6,1. e4 e5 2. Nf3 Nc6 3. Bb5 a6,0.21,,56,r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4
+"Ruy Lopez, Closed",7,1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4,0.11,,60,r1bqkbnr/1ppp1ppp/p1n5/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 1 4
+"Ruy Lopez, Closed",8,1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6,0.28,,55,r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 5
+"Ruy Lopez, Closed",9,1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O,0.16,,60,r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 3 5
+"Ruy Lopez, Closed",10,1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7,0.24,,65,r1bqk2r/1pppbppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 4 6
+"Italian, Giuoco Pianissimo",1,1. e4,0.18,,70,rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
+"Italian, Giuoco Pianissimo",2,1. e4 e5,0.22,,65,rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2
+"Italian, Giuoco Pianissimo",3,1. e4 e5 2. Nf3,0.18,,65,rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2
+"Italian, Giuoco Pianissimo",4,1. e4 e5 2. Nf3 Nc6,0.22,,65,r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3
+"Italian, Giuoco Pianissimo",5,1. e4 e5 2. Nf3 Nc6 3. Bc4,0.07,,55,r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3
+"Italian, Giuoco Pianissimo",6,1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5,0.20,,56,r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4
+"Italian, Giuoco Pianissimo",7,1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3,0.09,,57,r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq - 0 4
+"Italian, Giuoco Pianissimo",8,1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6,0.13,,54,r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq - 1 5
+"Italian, Giuoco Pianissimo",9,1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3,0.15,,54,r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQK2R b KQkq - 0 5
+"Italian, Giuoco Pianissimo",10,1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 d6,0.18,,50,r1bqk2r/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQK2R w KQkq - 0 6
+"Scotch Game, Classical",1,1. e4,0.18,,70,rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
+"Scotch Game, Classical",2,1. e4 e5,0.22,,65,rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2
+"Scotch Game, Classical",3,1. e4 e5 2. Nf3,0.18,,65,rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2
+"Scotch Game, Classical",4,1. e4 e5 2. Nf3 Nc6,0.22,,65,r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3
+"Scotch Game, Classical",5,1. e4 e5 2. Nf3 Nc6 3. d4,0.07,,65,r1bqkbnr/pppp1ppp/2n5/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3
+"Scotch Game, Classical",6,1. e4 e5 2. Nf3 Nc6 3. d4 exd4,0.04,,62,r1bqkbnr/pppp1ppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4
+"Scotch Game, Classical",7,1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4,0.06,,60,r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 4
+"Scotch Game, Classical",8,1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4 Bc5,0.22,,55,r1bqk1nr/pppp1ppp/2n5/2b5/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5
+"Scotch Game, Classical",9,1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4 Bc5 5. Be3,0.21,,50,r1bqk1nr/pppp1ppp/2n5/2b5/3NP3/4B3/PPP2PPP/RN1QKB1R b KQkq - 2 5
+"Scotch Game, Classical",10,1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4 Bc5 5. Be3 Qf6,0.25,,50,r1b1k1nr/pppp1ppp/2n2q2/2b5/3NP3/4B3/PPP2PPP/RN1QKB1R w KQkq - 3 6
+"Sicilian, Najdorf",1,1. e4,0.18,,70,rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
+"Sicilian, Najdorf",2,1. e4 c5,0.32,,60,rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2
+"Sicilian, Najdorf",3,1. e4 c5 2. Nf3,0.20,,58,rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2
+"Sicilian, Najdorf",4,1. e4 c5 2. Nf3 d6,0.31,,60,rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3
+"Sicilian, Najdorf",5,1. e4 c5 2. Nf3 d6 3. d4,0.22,,62,rnbqkbnr/pp2pppp/3p4/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3
+"Sicilian, Najdorf",6,1. e4 c5 2. Nf3 d6 3. d4 cxd4,0.19,,56,rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4
+"Sicilian, Najdorf",7,1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4,0.18,,58,rnbqkbnr/pp2pppp/3p4/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 4
+"Sicilian, Najdorf",8,1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6,0.31,,55,rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5
+"Sicilian, Najdorf",9,1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3,0.32,,55,rnbqkb1r/pp2pppp/3p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R b KQkq - 2 5
+"Sicilian, Najdorf",10,1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6,0.25,,60,rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6
+"French, Winawer",1,1. e4,0.18,,70,rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
+"French, Winawer",2,1. e4 e6,0.22,,60,rnbqkbnr/pppp1ppp/4p3/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2
+"French, Winawer",3,1. e4 e6 2. d4,0.29,,55,rnbqkbnr/pppp1ppp/4p3/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2
+"French, Winawer",4,1. e4 e6 2. d4 d5,0.38,,60,rnbqkbnr/ppp2ppp/4p3/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3
+"French, Winawer",5,1. e4 e6 2. d4 d5 3. Nc3,0.28,,61,rnbqkbnr/ppp2ppp/4p3/3p4/3PP3/2N5/PPP2PPP/R1BQKBNR b KQkq - 1 3
+"French, Winawer",6,1. e4 e6 2. d4 d5 3. Nc3 Bb4,0.40,,57,rnbqk1nr/ppp2ppp/4p3/3p4/1b1PP3/2N5/PPP2PPP/R1BQKBNR w KQkq - 2 4
+"French, Winawer",7,1. e4 e6 2. d4 d5 3. Nc3 Bb4 4. e5,0.42,,50,rnbqk1nr/ppp2ppp/4p3/3pP3/1b1P4/2N5/PPP2PPP/R1BQKBNR b KQkq - 0 4
+"French, Winawer",8,1. e4 e6 2. d4 d5 3. Nc3 Bb4 4. e5 c5,0.46,,58,rnbqk1nr/pp3ppp/4p3/2ppP3/1b1P4/2N5/PPP2PPP/R1BQKBNR w KQkq - 0 5
+"French, Winawer",9,1. e4 e6 2. d4 d5 3. Nc3 Bb4 4. e5 c5 5. a3,0.35,,55,rnbqk1nr/pp3ppp/4p3/2ppP3/1b1P4/P1N5/1PP2PPP/R1BQKBNR b KQkq - 0 5
+"French, Winawer",10,1. e4 e6 2. d4 d5 3. Nc3 Bb4 4. e5 c5 5. a3 Bxc3+,0.45,,50,rnbqk1nr/pp3ppp/4p3/2ppP3/3P4/P1b5/1PP2PPP/R1BQKBNR w KQkq - 0 6
+"Caro-Kann, Classical",1,1. e4,0.18,,70,rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
+"Caro-Kann, Classical",2,1. e4 c6,0.31,,58,rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2
+"Caro-Kann, Classical",3,1. e4 c6 2. d4,0.24,,60,rnbqkbnr/pp1ppppp/2p5/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2
+"Caro-Kann, Classical",4,1. e4 c6 2. d4 d5,0.24,,60,rnbqkbnr/pp2pppp/2p5/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3
+"Caro-Kann, Classical",5,1. e4 c6 2. d4 d5 3. Nc3,0.34,,55,rnbqkbnr/pp2pppp/2p5/3p4/3PP3/2N5/PPP2PPP/R1BQKBNR b KQkq - 1 3
+"Caro-Kann, Classical",6,1. e4 c6 2. d4 d5 3. Nc3 dxe4,0.18,,50,rnbqkbnr/pp2pppp/2p5/8/3Pp3/2N5/PPP2PPP/R1BQKBNR w KQkq - 0 4
+"Caro-Kann, Classical",7,1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4,0.28,,58,rnbqkbnr/pp2pppp/2p5/8/3PN3/8/PPP2PPP/R1BQKBNR b KQkq - 0 4
+"Caro-Kann, Classical",8,1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Bf5,0.25,,55,rn1qkbnr/pp2pppp/2p5/5b2/3PN3/8/PPP2PPP/R1BQKBNR w KQkq - 1 5
+"Caro-Kann, Classical",9,1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Bf5 5. Ng3,0.14,,51,rn1qkbnr/pp2pppp/2p5/5b2/3P4/6N1/PPP2PPP/R1BQKBNR b KQkq - 2 5
+"Caro-Kann, Classical",10,1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Bf5 5. Ng3 Bg6,0.28,,50,rn1qkbnr/pp2pppp/2p3b1/8/3P4/6N1/PPP2PPP/R1BQKBNR w KQkq - 3 6
+Queen's Gambit Declined,1,1. d4,0.15,,65,rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1
+Queen's Gambit Declined,2,1. d4 d5,0.27,,60,rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2
+Queen's Gambit Declined,3,1. d4 d5 2. c4,0.09,,60,rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - 0 2
+Queen's Gambit Declined,4,1. d4 d5 2. c4 e6,0.17,,60,rnbqkbnr/ppp2ppp/4p3/3p4/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3
+Queen's Gambit Declined,5,1. d4 d5 2. c4 e6 3. Nc3,0.22,,60,rnbqkbnr/ppp2ppp/4p3/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3
+Queen's Gambit Declined,6,1. d4 d5 2. c4 e6 3. Nc3 Nf6,0.24,,65,rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4
+Queen's Gambit Declined,7,1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5,0.00,,55,rnbqkb1r/ppp2ppp/4pn2/3p2B1/2PP4/2N5/PP2PPPP/R2QKBNR b KQkq - 3 4
+Queen's Gambit Declined,8,1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Be7,0.14,,60,rnbqk2r/ppp1bppp/4pn2/3p2B1/2PP4/2N5/PP2PPPP/R2QKBNR w KQkq - 4 5
+Queen's Gambit Declined,9,1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Be7 5. e3,0.10,,48,rnbqk2r/ppp1bppp/4pn2/3p2B1/2PP4/2N1P3/PP3PPP/R2QKBNR b KQkq - 0 5
+Queen's Gambit Declined,10,1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Be7 5. e3 O-O,0.17,,58,rnbq1rk1/ppp1bppp/4pn2/3p2B1/2PP4/2N1P3/PP3PPP/R2QKBNR w KQ - 1 6
+Slav Defense,1,1. d4,0.15,,65,rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1
+Slav Defense,2,1. d4 d5,0.27,,60,rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2
+Slav Defense,3,1. d4 d5 2. c4,0.09,,60,rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - 0 2
+Slav Defense,4,1. d4 d5 2. c4 c6,0.21,,61,rnbqkbnr/pp2pppp/2p5/3p4/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3
+Slav Defense,5,1. d4 d5 2. c4 c6 3. Nf3,0.20,,55,rnbqkbnr/pp2pppp/2p5/3p4/2PP4/5N2/PP2PPPP/RNBQKB1R b KQkq - 1 3
+Slav Defense,6,1. d4 d5 2. c4 c6 3. Nf3 Nf6,0.24,,50,rnbqkb1r/pp2pppp/2p2n2/3p4/2PP4/5N2/PP2PPPP/RNBQKB1R w KQkq - 2 4
+Slav Defense,7,1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3,0.20,,55,rnbqkb1r/pp2pppp/2p2n2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 3 4
+Slav Defense,8,1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 dxc4,0.13,,55,rnbqkb1r/pp2pppp/2p2n2/8/2pP4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 0 5
+Slav Defense,9,1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 dxc4 5. a4,0.28,,50,rnbqkb1r/pp2pppp/2p2n2/8/P1pP4/2N2N2/1P2PPPP/R1BQKB1R b KQkq - 0 5
+Slav Defense,10,1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 dxc4 5. a4 Bf5,0.28,,60,rn1qkb1r/pp2pppp/2p2n2/5b2/P1pP4/2N2N2/1P2PPPP/R1BQKB1R w KQkq - 1 6
+"King's Indian, Classical",1,1. d4,0.15,,65,rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1
+"King's Indian, Classical",2,1. d4 Nf6,0.15,,60,rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 1 2
+"King's Indian, Classical",3,1. d4 Nf6 2. c4,0.16,,60,rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - 0 2
+"King's Indian, Classical",4,1. d4 Nf6 2. c4 g6,0.28,,60,rnbqkb1r/pppppp1p/5np1/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3
+"King's Indian, Classical",5,1. d4 Nf6 2. c4 g6 3. Nc3,0.18,,55,rnbqkb1r/pppppp1p/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3
+"King's Indian, Classical",6,1. d4 Nf6 2. c4 g6 3. Nc3 Bg7,0.46,,60,rnbqk2r/ppppppbp/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4
+"King's Indian, Classical",7,1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4,0.40,,46,rnbqk2r/ppppppbp/5np1/8/2PPP3/2N5/PP3PPP/R1BQKBNR b KQkq - 0 4
+"King's Indian, Classical",8,1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6,0.55,,55,rnbqk2r/ppp1ppbp/3p1np1/8/2PPP3/2N5/PP3PPP/R1BQKBNR w KQkq - 0 5
+"King's Indian, Classical",9,1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. Nf3,0.39,,50,rnbqk2r/ppp1ppbp/3p1np1/8/2PPP3/2N2N2/PP3PPP/R1BQKB1R b KQkq - 1 5
+"King's Indian, Classical",10,1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. Nf3 O-O,0.44,,60,rnbq1rk1/ppp1ppbp/3p1np1/8/2PPP3/2N2N2/PP3PPP/R1BQKB1R w KQ - 2 6
+London System,1,1. d4,0.15,,65,rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1
+London System,2,1. d4 d5,0.27,,60,rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2
+London System,3,1. d4 d5 2. Bf4,0.00,,65,rnbqkbnr/ppp1pppp/8/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR b KQkq - 1 2
+London System,4,1. d4 d5 2. Bf4 Nf6,0.14,,55,rnbqkb1r/ppp1pppp/5n2/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR w KQkq - 2 3
+London System,5,1. d4 d5 2. Bf4 Nf6 3. e3,0.04,,57,rnbqkb1r/ppp1pppp/5n2/3p4/3P1B2/4P3/PPP2PPP/RN1QKBNR b KQkq - 0 3
+London System,6,1. d4 d5 2. Bf4 Nf6 3. e3 c5,0.00,,65,rnbqkb1r/pp2pppp/5n2/2pp4/3P1B2/4P3/PPP2PPP/RN1QKBNR w KQkq - 0 4
+London System,7,1. d4 d5 2. Bf4 Nf6 3. e3 c5 4. c3,0.00,,51,rnbqkb1r/pp2pppp/5n2/2pp4/3P1B2/2P1P3/PP3PPP/RN1QKBNR b KQkq - 0 4
+London System,8,1. d4 d5 2. Bf4 Nf6 3. e3 c5 4. c3 Nc6,0.00,,48,r1bqkb1r/pp2pppp/2n2n2/2pp4/3P1B2/2P1P3/PP3PPP/RN1QKBNR w KQkq - 1 5
+London System,9,1. d4 d5 2. Bf4 Nf6 3. e3 c5 4. c3 Nc6 5. Nd2,0.00,,44,r1bqkb1r/pp2pppp/2n2n2/2pp4/3P1B2/2P1P3/PP1N1PPP/R2QKBNR b KQkq - 2 5
+London System,10,1. d4 d5 2. Bf4 Nf6 3. e3 c5 4. c3 Nc6 5. Nd2 e6,0.17,,48,r1bqkb1r/pp3ppp/2n1pn2/2pp4/3P1B2/2P1P3/PP1N1PPP/R2QKBNR w KQkq - 0 6

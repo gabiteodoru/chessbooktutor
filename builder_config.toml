@@ -1,0 +1,28 @@
+# Settings for build_book.py. The same config and the same cache.jsonl
+# always produce the same white.csv and black.csv.
+
+[my_move]
+# How to score the candidates:
+#   "top_n"   - scores from the one request that compares the top N moves
+#   "single"  - scores from a separate request for the position after each move
+#   "average" - the mean of those two
+score = "average"
+
+# Moves less than this many centipawns behind the best count as tied with it
+# (10 = 0.10 pawns). The most-played tied move is chosen. Use 0 for strict top-1.
+tie_margin = 10
+
+# How many candidates to consider. Lichess documents a maximum of 5.
+top_n = 5
+
+[opponent]
+# Keep a line if the opponent steers into it in at least this share of games.
+min_reach = 0.02
+
+# Whose games to count, for opponent moves and for breaking ties.
+ratings = "1400,1600"
+speeds = "blitz,rapid"
+
+[book]
+# How many of your own moves to memorize per line.
+my_moves = 3
