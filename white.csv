@@ -1,20 +1,33 @@
 moves,reply,score,also_good,reach_pct,opening
-,e4,0.175,d4 c4 Nf3 g3,100.0,
-e4 e5,Nf3,0.190,Nc3,46.0,King's Pawn Game
-e4 e5 Nf3 Nc6,Bc4,0.130,Bb5,29.3,King's Knight Opening: Normal Variation
-e4 e5 Nf3 d6,d4,0.565,,7.7,Philidor Defense
-e4 e5 Nf3 Nf6,Nxe5,0.300,d4,4.9,Petrov's Defense
-e4 c5,Nf3,0.225,Nc3,17.1,Sicilian Defense
-e4 c5 Nf3 Nc6,d4,0.285,Bb5 Nc3,7.8,Sicilian Defense: Old Sicilian
-e4 c5 Nf3 d6,d4,0.265,,5.2,Sicilian Defense: Modern Variations
-e4 c5 Nf3 e6,d4,0.375,Nc3,2.6,Sicilian Defense: French Variation
-e4 e6,d4,0.380,Nc3,9.6,French Defense
-e4 e6 d4 d5,e5,0.240,Nc3,5.9,French Defense
-e4 d5,exd5,0.515,,9.1,Scandinavian Defense
-e4 d5 exd5 Qxd5,Nc3,0.495,,6.6,Scandinavian Defense: Mieses-Kotrč Variation
-e4 c6,d4,0.275,Nf3 Nc3 c3,6.7,Caro-Kann Defense
-e4 c6 d4 d5,e5,0.290,Nc3,6.2,Caro-Kann Defense
-e4 d6,d4,0.425,,3.1,Pirc Defense
-e4 g6,d4,0.515,Nf3,2.9,Modern Defense
-e4 g6 d4 Bg7,Nf3,0.425,Nc3 c4 h3,2.6,Modern Defense
-e4 b6,d4,0.815,,2.1,Owen Defense
+,e4,0.175,,100,
+e4 e5,Nf3,0.190,,45.9889,King's Pawn Game
+e4 e5 Nf3 Nc6,Bb5,0.185,,29.3194,King's Knight Opening: Normal Variation
+e4 e5 Nf3 Nf6,Nxe5,0.300,,4.87684,Petrov's Defense
+e4 c5,Nf3,0.225,,17.114,Sicilian Defense
+e4 c5 Nf3 e6,d4,0.375,,2.55731,Sicilian Defense: French Variation
+e4 c5 Nf3 Nc6,d4,0.285,,7.83133,Sicilian Defense: Old Sicilian
+e4 c5 Nf3 d6,d4,0.265,,5.24139,Sicilian Defense: Modern Variations
+e4 c5 Nf3 g6,d4,0.390,,0.700134,Sicilian Defense: Hyperaccelerated Dragon
+e4 c5 Nf3 a6,c4,0.495,,0.378107,Sicilian Defense: O'Kelly Variation
+e4 c5 Nf3 Nf6,e5,0.550,,0.128284,Sicilian Defense: Nimzowitsch Variation
+e4 e6,d4,0.380,,9.57922,French Defense
+e4 e6 d4 d5,Nc3,0.295,,5.93483,French Defense
+e4 e6 d4 a6,Nf3,0.475,,0.125989,French Defense: St. George Defense
+e4 e6 d4 c5,d5,0.530,,0.7926,French Defense: Franco-Sicilian Defense
+e4 e6 d4 Be7,Nf3,0.655,,0.106397,
+e4 e6 d4 d6,Nf3,0.775,,0.553394,Rat Defense: Small Center Defense
+e4 c6,d4,0.275,,6.73638,Caro-Kann Defense
+e4 c6 d4 d5,Nc3,0.295,,6.1733,Caro-Kann Defense
+e4 Nc6,d4,0.325,,1.35737,Nimzowitsch Defense
+e4 Nc6 d4 d5,e5,0.385,,0.495134,Nimzowitsch Defense: Scandinavian Variation
+e4 Nc6 d4 e5,d5,0.710,,0.362185,Nimzowitsch Defense: Kennedy Variation
+e4 d6,d4,0.425,,3.118,Pirc Defense
+e4 d6 d4 Nf6,Nc3,0.375,,1.47934,Pirc Defense
+e4 d6 d4 g6,Be3,0.610,,0.398022,
+e4 d6 d4 c6,c4,0.565,,0.243844,
+e4 d6 d4 e5,Nf3,0.650,,0.198776,King's Pawn Game: Maróczy Defense
+e4 d6 d4 a6,Nc3,0.625,,0.0248403,
+e4 d6 d4 e6,Nf3,0.775,,0.313447,Rat Defense: Small Center Defense
+e4 d6 d4 Nc6,d5,0.725,,0.0807954,Nimzowitsch Defense: Mikenas Variation
+e4 d6 d4 Nd7,Nf3,0.620,,0.155334,Rat Defense: Antal Defense
+e4 d6 d4 h6,Nf3,0.760,,0.0205989,

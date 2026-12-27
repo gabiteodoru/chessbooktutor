@@ -1,24 +1,301 @@
 moves,reply,score,also_good,reach_pct,opening
 e4,e5,0.220,e6 c6,63.5,King's Pawn Game
-e4 e5 Nf3,Nc6,0.170,,39.9,King's Knight Opening
-e4 e5 Nf3 Nc6 Bc4,Bc5,0.170,Nf6,17.2,Italian Game
-e4 e5 Nf3 Nc6 Bb5,a6,0.200,Nf6,9.0,Ruy Lopez
-e4 e5 Nf3 Nc6 d4,exd4,0.085,,7.2,Scotch Game
-e4 e5 Nf3 Nc6 Nc3,Nf6,0.045,,3.7,Three Knights Opening
-e4 e5 Bc4,Nf6,0.055,,7.5,Bishop's Opening
-e4 e5 Bc4 Nf6 d3,c6,-0.015,,2.9,
-e4 e5 f4,exf4,-0.400,,4.4,King's Gambit
-e4 e5 f4 exf4 Nf3,d6,-0.210,Be7 Nf6 h6,4.0,King's Gambit Accepted: King's Knight's Gambit
-e4 e5 d4,exd4,-0.055,,3.6,Center Game
-e4 e5 Nc3,Nc6,0.085,Nf6,3.5,Vienna Game
-d4,d5,0.230,Nf6 c6,24.1,Queen's Pawn Game
-d4 d5 c4,dxc4,0.270,e6 c6,9.3,Queen's Gambit
-d4 d5 c4 dxc4 Nc3,Nf6,0.105,a6,3.3,
-d4 d5 c4 dxc4 e3,Nf6,0.285,e6 e5 c5 a6,2.6,Queen's Gambit Accepted: Old Variation
-d4 d5 c4 dxc4 e4,b5,0.225,Nf6 e5,2.3,Queen's Gambit Accepted: Saduleto Variation
-d4 d5 Bf4,Nf6,0.070,e6 Bf5 c5,4.9,Queen's Pawn Game: Accelerated London System
-d4 d5 Bf4 Nf6 e3,e6,0.065,c5,3.0,
-d4 d5 Nf3,Nf6,0.100,e6 c5 c6,3.8,Queen's Pawn Game: Zukertort Variation
-d4 d5 e3,Nf6,0.080,e6 c6 b6,2.5,Queen's Pawn Game
-c4,e5,0.130,Nf6 c5 c6,2.9,English Opening
-Nf3,d5,0.175,Nf6 e6,2.5,Zukertort Opening
+e4 e5 Nf3,Nc6,0.170,,39.8803,King's Knight Opening
+e4 e5 Nf3 Nc6 Bb5,a6,0.200,Nf6,8.99823,Ruy Lopez
+e4 e5 Nf3 Nc6 Bc4,Bc5,0.170,Nf6,17.1829,Italian Game
+e4 e5 Nf3 Nc6 d4,exd4,0.085,,7.21225,Scotch Game
+e4 e5 Nf3 Nc6 Nc3,Nf6,0.045,,3.71614,Three Knights Opening
+e4 e5 Nf3 Nc6 h3,Nf6,0.045,Bc5,0.107947,
+e4 e5 Nf3 Nc6 a4,Nf6,-0.005,,0.00524705,
+e4 e5 Nc3,Nc6,0.085,Nf6,3.52914,Vienna Game
+e4 e5 Nc3 Nc6 Nge2,Nf6,0.125,Bc5,0.0186089,
+e4 e5 Nc3 Nc6 Nf3,Nf6,0.045,,1.31683,Three Knights Opening
+e4 e5 Nc3 Nc6 h3,Nf6,0.045,Bc5 Bb4,0.0133253,
+e4 e5 Nc3 Nc6 a4,Nf6,0.020,Bc5 h6,0.00159658,
+e4 e5 Nc3 Nc6 Bb5,Nf6,0.020,a6 Bc5 Nd4,0.173394,
+e4 e5 Nc3 Nc6 Bc4,Nf6,0.085,,1.22079,
+e4 e5 Nc3 Nc6 g3,Nf6,0.000,Bc5 a6 a5,0.0742596,Vienna Game: Paulsen Variation
+e4 e5 Nc3 Nc6 Nd5,Nf6,-0.040,Bc5 d6,0.0100674,
+e4 e5 Nc3 Nc6 Be2,Nf6,-0.190,,0.00534725,
+e4 e5 Nc3 Nc6 d3,Nf6,-0.045,Bb4 Nge7,0.215764,
+e4 e5 Bc4,Nf6,0.055,,7.48524,Bishop's Opening
+e4 e5 Bc4 Nf6 d3,c6,-0.015,,2.94502,
+e4 e5 Bc4 Nf6 Nc3,Bc5,0.000,Nc6,1.41391,Vienna Game: Stanley Variation
+e4 e5 Bc4 Nf6 d4,exd4,-0.215,,0.477375,Bishop's Opening: Ponziani Gambit
+e4 e5 d3,Nc6,-0.060,Nf6 Bc5 d5,1.62752,King's Pawn Game: Leonardis Variation
+e4 e5 d3 Nc6 Nf3,Nf6,-0.055,d5,0.473667,
+e4 e5 d3 Nc6 a3,Nf6,-0.040,Bc5 d5 g6 Nge7,0.0406297,
+e4 e5 d3 Nc6 Nc3,Nf6,-0.045,Bb4 Nge7,0.247224,
+e4 e5 d3 Nc6 Be2,Nf6,-0.085,d5,0.076467,
+e4 e5 d3 Nc6 Nd2,Nf6,-0.185,d5 h6 g6 a5,0.0169975,
+e4 e5 d3 Nc6 Be3,d5,-0.150,b6,0.117486,
+e4 e5 d3 Nc6 c3,Nf6,-0.145,d5 h6,0.227644,
+e4 e5 d3 Nc6 c4,Bc5,-0.305,,0.050142,
+e4 e5 d3 Nc6 h3,d5,-0.310,Nge7,0.0601181,
+e4 e5 d3 Nc6 Bd2,d5,-0.370,Nge7,0.0119748,
+e4 e5 h3,Nf6,-0.120,,0.0604157,
+e4 e5 h3 Nf6 Nc3,Bc5,-0.025,Bb4 d5,0.0151863,
+e4 e5 h3 Nf6 Nf3,Nxe4,-0.135,d5,0.0042474,
+e4 e5 h3 Nf6 d3,d5,-0.290,,0.0255097,
+e4 e5 Ne2,Nf6,0.025,Bc5,0.0619182,King's Pawn Game: Alapin Opening
+e4 e5 Ne2 Nf6 d4,exd4,0.060,Nxe4,0.00301433,
+e4 e5 d4,exd4,-0.055,,3.61574,Center Game
+e4 e5 d4 exd4 Nf3,Nc6,0.055,Bc5 Bb4+,0.549301,Center Game: Kieseritzky Variation
+e4 e5 d4 exd4 Qxd4,Nc6,-0.020,Nf6,1.39775,Center Game
+e4 e5 d4 exd4 Bc4,Nf6,-0.305,,0.129404,Center Game: von der Lasa Gambit
+e4 e5 d4 exd4 Ne2,c5,-0.190,Bb4+,0.000820035,
+e4 e5 d4 exd4 c3,dxc3,-0.245,Qe7,1.40168,Danish Gambit
+d4,d5,0.230,Nf6 c6,24.1389,Queen's Pawn Game
+d4 d5 c4,dxc4,0.270,e6 c6,9.29195,Queen's Gambit
+d4 d5 c4 dxc4 e4,b5,0.225,Nf6 e5,2.33428,Queen's Gambit Accepted: Saduleto Variation
+d4 d5 c4 dxc4 Nf3,Nf6,0.235,e6 a6,0.675475,Queen's Gambit Accepted: Normal Variation
+d4 d5 c4 dxc4 e3,Nf6,0.285,e6 e5 c5 a6,2.57448,Queen's Gambit Accepted: Old Variation
+d4 d5 c4 dxc4 Nc3,Nf6,0.105,a6,3.28047,
+d4 d5 c4 dxc4 Qa4+,c6,0.060,Nd7,0.220724,Queen's Gambit Accepted: Accelerated Mannheim Variation
+d4 d5 Nf3,Nf6,0.100,e6 c5 c6,3.75405,Queen's Pawn Game: Zukertort Variation
+d4 d5 Nf3 Nf6 c4,e6,0.195,c6 dxc4 c5,0.548537,
+d4 d5 Nf3 Nf6 Bf4,e6,0.090,c5,0.877562,Queen's Pawn Game: London System
+d4 d5 Nf3 Nf6 g3,Bf5,0.030,g6 c5,0.326572,"Queen's Pawn Game: Symmetrical Variation, Pseudo-Catalan"
+d4 d5 Nf3 Nf6 e3,e6,0.035,c5 Nbd7 b6,0.961291,Queen's Pawn Game: Colle System
+d4 d5 Nf3 Nf6 c3,e6,0.035,Bf5 c5,0.0817432,
+d4 d5 Nf3 Nf6 Nbd2,e6,0.005,Bf5 c5 c6,0.0461694,
+d4 d5 Nf3 Nf6 a3,e6,0.015,c5 g6,0.0216052,
+d4 d5 g3,Nf6,0.040,e6 Bf5 c5,0.240315,
+d4 d5 g3 Nf6 Bg2,Bf5,0.055,c6 g6 c5,0.207991,
+d4 d5 g3 Nf6 Nf3,Bf5,0.030,g6 c5,0.0122989,"Queen's Pawn Game: Symmetrical Variation, Pseudo-Catalan"
+d4 d5 g3 Nf6 c4,Bf5,0.030,dxc4 Nc6 c5,0.00265809,
+d4 d5 g3 Nf6 a3,Bf5,-0.255,c5,0.000826231,
+d4 d5 g3 Nf6 c3,Bf5,-0.100,c5 c6,0.00223101,
+d4 d5 Bf4,Nf6,0.070,e6 Bf5 c5,4.88971,Queen's Pawn Game: Accelerated London System
+d4 d5 Bf4 Nf6 e3,e6,0.065,c5,2.96092,
+d4 d5 Bf4 Nf6 Nf3,e6,0.090,c5,1.25641,Queen's Pawn Game: London System
+d4 d5 Bf4 Nf6 Nd2,e6,0.060,c5,0.0368414,
+d4 d5 Bf4 Nf6 c3,e6,0.005,Bf5 c5,0.0437551,
+d4 d5 Bf4 Nf6 h3,c5,-0.125,,0.118816,
+d4 d5 Bf4 Nf6 Nc3,e6,-0.075,a6 c5 g6,0.368235,Rapport-Jobava System
+d4 d5 Bf4 Nf6 a3,c5,-0.120,,0.00556358,
+d4 d5 Bf4 Nf6 a4,e6,-0.080,Bf5 c5,0.000173977,
+d4 d5 e3,Nf6,0.080,e6 c6 b6,2.47591,Queen's Pawn Game
+d4 d5 e3 Nf6 Nf3,e6,0.035,c5 Nbd7 b6,0.677258,Queen's Pawn Game: Colle System
+d4 d5 e3 Nf6 c4,e6,0.020,c5,0.483211,
+d4 d5 e3 Nf6 Be2,Bf5,0.045,e6 c5 c6 b6,0.0440905,
+d4 d5 e3 Nf6 h3,e6,-0.005,c5 g6 Nbd7 b6,0.117217,
+d4 d5 e3 Nf6 a3,e6,-0.025,Bf5 g6 b6,0.0722041,
+d4 d5 e3 Nf6 Nd2,Bf5,-0.050,c5,0.0235672,
+d4 d5 c3,Nf6,0.000,e6 c5,0.292478,
+d4 d5 c3 Nf6 Bf4,e6,0.005,Bf5 c5,0.0393541,
+d4 d5 c3 Nf6 Nf3,e6,0.035,Bf5 c5,0.0640115,
+d4 d5 c3 Nf6 Bg5,Bf5,-0.065,h6 Nc6 Ne4 c5,0.0324038,
+d4 d5 c3 Nf6 a4,e6,-0.070,Bf5 c5,0.000449887,
+d4 d5 c3 Nf6 e3,e6,-0.150,Bf5 Nbd7,0.0574198,
+d4 d5 c3 Nf6 h3,Bf5,-0.330,,0.0131199,
+d4 d5 c3 Nf6 Qc2,g6,-0.175,c5,0.00344276,
+d4 d5 c3 Nf6 g3,Bf5,-0.100,c5 c6,0.0203744,
+d4 d5 a3,Nf6,0.035,e6 Bf5 c6 a6,0.037567,
+d4 d5 a3 Nf6 Nf3,e6,0.015,c5 g6,0.00409504,
+d4 d5 a3 Nf6 Bf4,c5,-0.120,,0.00149286,
+d4 d5 a3 Nf6 c4,e6,0.040,dxc4 c6 c5,0.00205709,
+d4 d5 a3 Nf6 e3,e6,-0.025,Bf5 g6 b6,0.0048643,
+d4 d5 a3 Nf6 Nd2,Bf5,-0.085,g6 Nbd7,0.000267353,
+d4 d5 Nd2,Nf6,0.050,Bf5 c5,0.0271762,
+d4 d5 Nd2 Nf6 Ngf3,e6,0.005,Bf5 c5 c6,0.00839632,
+d4 d5 Nd2 Nf6 e3,Bf5,-0.050,c5,0.00727711,
+d4 d5 Nd2 Nf6 a3,Bf5,-0.085,g6 Nbd7,0.000183744,
+d4 d5 Nd2 Nf6 h3,Bf5,-0.130,e6 c5 g6,0.000435766,
+d4 d5 Nd2 Nf6 c4,e6,-0.070,dxc4 c5,0.00249239,
+d4 d5 Nd2 Nf6 Nb3,Bf5,-0.225,b6,0.00170566,
+d4 d5 Nd2 Nf6 a4,e6,-0.250,Bf5 c5,1.87005e-05,
+d4 d5 Nd2 Nf6 c3,Bf5,-0.205,,0.00250174,
+d4 d5 h3,Nf6,0.000,e6 c5 a6,0.12938,
+d4 d5 h3 Nf6 Bf4,c5,-0.125,,0.0235858,
+d4 d5 h3 Nf6 e3,e6,-0.005,c5 g6 Nbd7 b6,0.00884645,
+d4 d5 h3 Nf6 Nf3,e6,0.025,c5,0.0551186,
+d4 d5 h3 Nf6 a3,Bf5,-0.130,c5,0.015812,
+d4 d5 h3 Nf6 Nd2,Bf5,-0.130,e6 c5 g6,0.00100044,
+d4 d5 Nc3,Nf6,0.000,Bf5 c5,1.59566,Queen's Pawn Game: Chigorin Variation
+d4 d5 Nc3 Nf6 Bf4,e6,-0.075,a6 c5 g6,0.686102,Rapport-Jobava System
+d4 d5 Nc3 Nf6 Bg5,h6,-0.150,Nbd7,0.272123,Richter-Veresov Attack
+Nf3,d5,0.175,Nf6 e6,2.50807,Zukertort Opening
+Nf3 d5 d4,Nf6,0.100,e6 c5 c6,0.97296,Queen's Pawn Game: Zukertort Variation
+Nf3 d5 d4 Nf6 c4,e6,0.195,c6 dxc4 c5,0.142168,
+Nf3 d5 d4 Nf6 Bf4,e6,0.090,c5,0.227443,Queen's Pawn Game: London System
+Nf3 d5 d4 Nf6 g3,Bf5,0.030,g6 c5,0.0846397,"Queen's Pawn Game: Symmetrical Variation, Pseudo-Catalan"
+Nf3 d5 d4 Nf6 e3,e6,0.035,c5 Nbd7 b6,0.249143,Queen's Pawn Game: Colle System
+Nf3 d5 d4 Nf6 c3,e6,0.035,Bf5 c5,0.0211859,
+Nf3 d5 d4 Nf6 Nbd2,e6,0.005,Bf5 c5 c6,0.011966,
+Nf3 d5 d4 Nf6 a3,e6,0.015,c5 g6,0.00559954,
+Nf3 d5 g3,Nf6,0.135,c5 e6 Bg4 g6,0.452454,King's Indian Attack
+Nf3 d5 g3 Nf6 Bg2,e6,0.190,c6 c5 g6,0.400546,
+Nf3 d5 g3 Nf6 d4,Bf5,0.030,g6 c5,0.0222241,"Queen's Pawn Game: Symmetrical Variation, Pseudo-Catalan"
+Nf3 d5 g3 Nf6 c4,dxc4,-0.040,,0.0061317,
+Nf3 d5 g3 Nf6 d3,Nc6,0.000,e6 c5 g6,0.0168274,
+Nf3 d5 g3 Nf6 a3,c5,-0.130,e6 g6 Nbd7,6.24998e-05,
+Nf3 d5 e3,c5,0.125,Nf6 e6 b6 Nd7,0.14507,
+Nf3 d5 e3 c5 b3,Nc6,0.105,Nf6 e6 a6 g6,0.0176977,
+Nf3 d5 e3 c5 d4,Nf6,0.000,,0.0474024,
+Nf3 d5 e3 c5 Be2,Nc6,0.090,Nf6 e6 a6,0.0114934,
+Nf3 d5 e3 c5 Bb5+,Bd7,0.025,Nd7,0.0123807,
+Nf3 d5 e3 c5 c3,Nf6,-0.045,e6,0.00783678,
+Nf3 d5 c4,d4,-0.015,,0.308408,Réti Opening
+Nf3 d5 c4 d4 b4,Nf6,0.030,c5,0.0715753,
+Nf3 d5 c4 d4 e3,c5,-0.050,Nc6,0.11186,
+Nf3 d5 c4 d4 g3,Nc6,-0.240,,0.0323506,
+Nf3 d5 c3,Nf6,0.025,c5 e6,0.0233433,
+Nf3 d5 c3 Nf6 d4,e6,0.035,Bf5 c5,0.00936183,
+Nf3 d5 c3 Nf6 g3,c5,-0.160,h6,0.00243331,
+Nf3 d5 c3 Nf6 e3,e6,-0.100,Bf5 Nbd7,0.00194638,
+Nf3 d5 c3 Nf6 Qc2,e6,-0.095,g6 c5,0.000622381,
+Nf3 d5 b3,Nf6,0.065,Bf5 Bg4 c6,0.093846,Nimzo-Larsen Attack: Classical Variation
+Nf3 d5 b3 Nf6 Bb2,e6,0.065,Bf5 Bg4,0.0845124,
+Nf3 d5 b3 Nf6 e3,e6,0.075,Bg4 Bf5 c6 b6,0.00311055,
+Nf3 d5 b3 Nf6 Ba3,g6,-0.090,Bg4,0.0016028,
+Nf3 d5 b3 Nf6 d4,Bg4,-0.045,c5,0.00185608,
+Nf3 d5 b3 Nf6 h3,Bf5,-0.060,e6 g6,0.000174661,
+Nf3 d5 h3,Nf6,0.015,c5 e6 a6,0.0133484,
+Nf3 d5 h3 Nf6 d4,e6,0.025,c5,0.0046258,
+Nf3 d5 h3 Nf6 e3,e6,-0.015,c5 b6 Nbd7,0.00255013,
+Nf3 d5 h3 Nf6 a3,Bf5,-0.075,c5 e6 g6,0.000513417,
+Nf3 d5 h3 Nf6 c3,Bf5,-0.100,e6,0.000370852,
+Nf3 d5 h3 Nf6 b3,Bf5,-0.060,e6 g6,0.000375436,
+c4,e5,0.130,Nf6 c5 c6,2.90175,English Opening
+c4 e5 g3,Nf6,0.145,Nc6 d5 c6,0.405314,
+c4 e5 g3 Nf6 Bg2,Bc5,0.130,c6 d5,0.365237,
+c4 e5 g3 Nf6 Nc3,Bb4,0.000,,0.0281774,English Opening: Carls-Bremen System
+c4 e5 g3 Nf6 d3,d5,0.050,Nc6 Bb4+ Be7,0.00343932,
+c4 e5 g3 Nf6 Nf3,e4,-0.070,,0.00320135,
+c4 e5 Nc3,Nf6,0.155,Nc6 Bb4,1.72708,"English Opening: King's English Variation, Reversed Sicilian"
+c4 e5 Nc3 Nf6 Nf3,Nc6,0.125,,0.332222,
+c4 e5 Nc3 Nf6 d3,Bb4,0.095,d5 Nc6,0.196293,
+c4 e5 Nc3 Nf6 g3,Bb4,0.000,,0.635039,English Opening: Carls-Bremen System
+c4 e5 Nc3 Nf6 e3,Bb4,0.030,Nc6,0.213379,
+c4 e5 Nc3 Nf6 d4,exd4,0.000,,0.0402834,
+c4 e5 Nc3 Nf6 Qc2,Nc6,-0.015,d5 g6 c5,0.00880199,
+c4 e5 Nc3 Nf6 a3,d5,-0.005,Nc6 c6 g6,0.0290845,
+c4 e5 d3,Nf6,0.075,Nc6 Bb4+ Ne7,0.102695,
+c4 e5 d3 Nf6 Nc3,Bb4,0.095,d5 Nc6,0.0318458,
+c4 e5 d3 Nf6 Nf3,Nc6,0.060,,0.0213899,
+c4 e5 d3 Nf6 g3,d5,0.050,Nc6 Bb4+ Be7,0.011917,
+c4 e5 d3 Nf6 a3,d5,-0.035,Nc6 g6 c5 a5,0.00388002,
+c4 e5 d3 Nf6 e4,Bc5,-0.120,c6 Bb4+,0.0181609,
+c4 e5 e3,Nf6,0.055,Nc6 c6,0.254929,
+c4 e5 e3 Nf6 Nc3,Bb4,0.030,Nc6,0.0806465,
+c4 e5 e3 Nf6 d4,exd4,-0.040,Bb4+,0.0511166,
+c4 e5 e3 Nf6 Nf3,e4,0.015,,0.0173996,
+c4 e5 e3 Nf6 Qc2,Nc6,0.000,c6 Be7 c5 g6,0.00582493,
+c4 e5 e3 Nf6 b3,d5,-0.215,Nc6,0.00858368,
+c4 e5 e3 Nf6 d3,d5,-0.085,Nc6 c6 Be7,0.00464663,
+c4 e5 e3 Nf6 a3,d5,-0.095,c6 c5 g6,0.0444354,
+c4 e5 e3 Nf6 Be2,d5,-0.200,,0.00438571,
+c4 e5 e3 Nf6 Qa4,Nc6,-0.245,Be7,0.000164482,
+c4 e5 e3 Nf6 Qb3,d5,-0.300,d6,0.0022068,
+c4 e5 Nf3,e4,0.000,,0.0580631,"English Opening: King's English Variation, Nimzowitsch Variation"
+c4 e5 Nf3 e4 Nd4,Nc6,0.000,,0.0463972,
+c4 e5 Nf3 e4 Ng1,Nf6,-0.110,d5 c6,0.00606983,
+c4 e5 d4,exd4,0.060,,0.0790872,
+c4 e5 d4 exd4 Qxd4,Nc6,-0.015,Nf6,0.0620912,
+c4 e5 d4 exd4 Nf3,c5,-0.115,Bb4+,0.0126103,
+c4 e5 d4 exd4 a3,Nc6,-0.145,c5 Nf6,4.99976e-05,
+c4 e5 a3,Nf6,0.000,d6 g6,0.0584494,
+c4 e5 a3 Nf6 d3,d5,-0.035,Nc6 g6 c5 a5,0.00476481,
+c4 e5 a3 Nf6 Nc3,d5,-0.005,Nc6 c6 g6,0.0256674,
+c4 e5 a3 Nf6 e3,d5,-0.095,c6 c5 g6,0.00982653,
+c4 e5 a3 Nf6 g3,d5,-0.235,Nc6 c5,0.00160673,
+c4 e5 a3 Nf6 b3,d5,-0.255,c5,0.000501219,
+c4 e5 Qc2,Nf6,-0.005,Nc6 d6 g6,0.00692189,
+c4 e5 Qc2 Nf6 Nc3,Nc6,-0.015,d5 g6 c5,0.00194785,
+c4 e5 Qc2 Nf6 e3,Nc6,0.000,c6 Be7 c5 g6,0.00237461,
+c4 e5 Qc2 Nf6 d3,Nc6,-0.205,d5,0.000283306,
+g3,d5,0.145,e5 c5 g6 Nf6,1.22766,Hungarian Opening
+g3 d5 Nf3,Nf6,0.135,c5 e6 Bg4 g6,0.0197874,King's Indian Attack
+g3 d5 Nf3 Nf6 Bg2,e6,0.190,c6 c5 g6,0.0175173,
+g3 d5 Nf3 Nf6 d4,Bf5,0.030,g6 c5,0.000971938,"Queen's Pawn Game: Symmetrical Variation, Pseudo-Catalan"
+g3 d5 Nf3 Nf6 c4,dxc4,-0.040,,0.000268161,
+g3 d5 Nf3 Nf6 d3,Nc6,0.000,e6 c5 g6,0.000735922,
+g3 d5 Nf3 Nf6 a3,c5,-0.130,e6 g6 Nbd7,2.73334e-06,
+g3 d5 d4,Nf6,0.040,e6 Bf5 c5,0.0308461,
+g3 d5 d4 Nf6 Bg2,Bf5,0.055,c6 g6 c5,0.0266972,
+g3 d5 d4 Nf6 Nf3,Bf5,0.030,g6 c5,0.00157865,"Queen's Pawn Game: Symmetrical Variation, Pseudo-Catalan"
+g3 d5 d4 Nf6 c4,Bf5,0.030,dxc4 Nc6 c5,0.000341184,
+g3 d5 d4 Nf6 a3,Bf5,-0.255,c5,0.000106053,
+g3 d5 d4 Nf6 c3,Bf5,-0.100,c5 c6,0.000286366,
+g3 d5 d3,e5,-0.145,Nc6,0.014402,
+g3 d5 d3 e5 Nf3,Nc6,-0.110,Bd6 f6,0.00207883,
+g3 d5 d3 e5 Bg2,Nf6,-0.140,Nc6 c6 c5 Bd6,0.0102439,
+g3 d5 d3 e5 a3,c5,-0.400,c6,0.000121845,
+e3,d5,0.075,Nf6 b6,1.63673,Van't Kruijs Opening
+e3 d5 c4,e6,0.050,,0.146106,
+e3 d5 c4 e6 Nf3,Nf6,0.110,b6 Nd7,0.0119515,
+e3 d5 c4 e6 d4,Nf6,0.055,b6 Be7,0.0266554,
+e3 d5 c4 e6 a3,Nf6,-0.005,dxc4 c5 Be7,0.0117393,
+e3 d5 c4 e6 Nc3,Nf6,0.050,c5 b6 Be7,0.0176625,
+e3 d5 c4 e6 Be2,Nf6,0.020,dxc4 Bd6 b6,0.000941005,
+e3 d5 c4 e6 b3,d4,-0.060,,0.00479487,
+e3 d5 c4 e6 cxd5,exd5,-0.095,,0.058907,
+e3 d5 c4 e6 g3,Nf6,-0.125,dxc4,0.00190247,
+e3 d5 c4 e6 d3,Nf6,-0.215,c5,0.000454057,
+e3 d5 d4,Nf6,0.080,e6 c6 b6,0.385178,Queen's Pawn Game
+e3 d5 d4 Nf6 Nf3,e6,0.035,c5 Nbd7 b6,0.105361,Queen's Pawn Game: Colle System
+e3 d5 d4 Nf6 c4,e6,0.020,c5,0.0751732,
+e3 d5 d4 Nf6 Be2,Bf5,0.045,e6 c5 c6 b6,0.00685917,
+e3 d5 d4 Nf6 h3,e6,-0.005,c5 g6 Nbd7 b6,0.0182355,
+e3 d5 d4 Nf6 a3,e6,-0.025,Bf5 g6 b6,0.0112328,
+e3 d5 d4 Nf6 Nd2,Bf5,-0.050,c5,0.00366636,
+e3 d5 Nf3,c5,0.125,Nf6 e6 b6 Nd7,0.0915305,
+e3 d5 Nf3 c5 b3,Nc6,0.105,Nf6 e6 a6 g6,0.0111662,
+e3 d5 Nf3 c5 d4,Nf6,0.000,,0.0299082,
+e3 d5 Nf3 c5 Be2,Nc6,0.090,Nf6 e6 a6,0.00725164,
+e3 d5 Nf3 c5 Bb5+,Bd7,0.025,Nd7,0.00781152,
+e3 d5 Nf3 c5 c3,Nf6,-0.045,e6,0.00494455,
+e3 d5 Be2,e5,-0.135,Nc6,0.0403717,
+e3 d5 Be2 e5 d4,e4,-0.080,Nc6,0.00254603,
+c3,e5,0.075,d5 e6 Nf6 c5,0.212994,Saragossa Opening
+c3 e5 d4,exd4,0.060,e4,0.0522053,
+c3 e5 d4 exd4 cxd4,d5,0.155,Nf6,0.0443472,
+b3,e5,0.000,d5 e6 c5,1.04428,Nimzo-Larsen Attack
+b3 e5 Bb2,Nc6,-0.065,,0.959228,
+b3 e5 Bb2 Nc6 e3,d5,0.000,Nf6 a6 f6,0.472069,Nimzo-Larsen Attack: Modern Variation
+b3 e5 Bb2 Nc6 c4,Nge7,-0.170,,0.021909,
+b3 e5 Bb2 Nc6 Nf3,e4,-0.265,,0.102357,
+b3 e5 c4,Ne7,-0.200,,0.00650563,
+b3 e5 c4 Ne7 Bb2,Nbc6,-0.240,,0.00539452,
+b3 e5 c4 Ne7 Nf3,Nbc6,-0.260,e4,6.44121e-05,
+b3 e5 c4 Ne7 a3,d5,-0.245,Nbc6,3.22061e-05,
+b3 e5 c4 Ne7 Nc3,d5,-0.275,,0.000402576,
+b3 e5 c4 Ne7 e3,d5,-0.215,Nbc6,0.000241546,
+b3 e5 e3,d5,-0.175,,0.0177905,
+b3 e5 e3 d5 Bb2,Bd6,-0.210,,0.0150428,
+b3 e5 e3 d5 Be2,Nc6,-0.340,Nf6 Bd6 c6,3.14927e-05,
+b3 e5 e3 d5 d4,e4,-0.500,,8.27125e-05,
+Nc3,d5,0.000,Nf6,0.34759,Van Geet Opening
+Nc3 d5 d4,Nf6,0.000,Bf5 c5,0.181206,Queen's Pawn Game: Chigorin Variation
+Nc3 d5 d4 Nf6 Bf4,e6,-0.075,a6 c5 g6,0.0779146,Rapport-Jobava System
+Nc3 d5 d4 Nf6 Bg5,h6,-0.150,Nbd7,0.0309027,Richter-Veresov Attack
+Nc3 d5 Nf3,Nf6,-0.190,d4 c5,0.0521052,Zukertort Opening: Reversed Mexican Defense
+Nc3 d5 Nf3 Nf6 d4,e6,-0.120,c5,0.0362567,
+Nc3 d5 Nf3 Nf6 e3,e6,-0.235,c5 g6 a6,0.00482505,
+Nc3 d5 Nf3 Nf6 b3,e6,-0.285,c5 g6 a6 Nbd7,0.000581249,
+Nc3 d5 Nf3 Nf6 a3,c5,-0.335,d4 g6,0.000128496,
+Nc3 d5 e3,e5,-0.350,,0.0228596,
+Nc3 d5 e3 e5 Qh5,Nf6,-0.145,Be7,0.00465531,
+Nc3 d5 e3 e5 d4,e4,-0.275,,0.00542336,
+a3,d5,0.005,Nf6 c5 g6,0.0827843,Anderssen's Opening
+a3 d5 d4,Nf6,0.035,e6 Bf5 c6 a6,0.00973071,
+a3 d5 d4 Nf6 Nf3,e6,0.015,c5 g6,0.00106071,
+a3 d5 d4 Nf6 Bf4,c5,-0.120,,0.000386685,
+a3 d5 d4 Nf6 c4,e6,0.040,dxc4 c6 c5,0.000532834,
+a3 d5 d4 Nf6 e3,e6,-0.025,Bf5 g6 b6,0.00125997,
+a3 d5 d4 Nf6 Nd2,Bf5,-0.085,g6 Nbd7,6.92507e-05,
+a3 d5 e3,e5,-0.175,c5,0.00652948,
+a3 d5 e3 e5 d4,exd4,-0.085,Nc6,0.000484763,
+a3 d5 e3 e5 c4,d4,-0.170,Nf6 c6,0.000723489,
+a3 d5 e3 e5 h3,Nc6,-0.300,Be6 Bd6 c6,0.00147332,
+a3 d5 e3 e5 Be2,Nf6,-0.435,Bd6 c6 Qg5,6.53297e-05,
+a3 d5 e3 e5 b4,Nf6,-0.430,Bd6 c6 Be6,0.00199526,
+a3 d5 Nf3,c5,-0.110,,0.0029004,
+a3 d5 Nf3 c5 e3,Nc6,-0.110,Nf6,0.00045335,
+a3 d5 Nf3 c5 c3,Nc6,-0.165,Nf6 e6 Bf5,0.000149118,
+a3 d5 Nf3 c5 g3,Nc6,-0.095,Nf6 g6,0.000589274,
+a3 d5 Nf3 c5 b4,Nc6,-0.180,,0.000321023,
+a3 d5 Nf3 c5 c4,d4,-0.185,,0.000192294,
+a3 d5 c3,e5,-0.180,Nf6 Bf5 Nc6 Nd7,0.00313682,
+a3 d5 c3 e5 d4,Nc6,-0.250,Nd7,0.00090624,

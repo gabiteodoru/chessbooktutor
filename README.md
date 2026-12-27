@@ -55,24 +55,26 @@ uv run score_moves.py   # optional: writes move_scores.csv
   - `also_good`: other moves tied with the reply
   - `reach_pct`: how often the opponent's choices lead here, assuming you play the book moves
   - `opening`: opening name, if Lichess has one
+- `white_notes.txt` and `black_notes.txt`: positions where the book may be incomplete, as reported by the last build.
 - `move_scores.csv`: the top-N score and the single score for each `reply` and `also_good` move.
 
 How moves are chosen:
 
 - **Yours:** score the top N candidates, treat those within `tie_margin` as tied, and take the most played. Remaining ties go to the higher score, then alphabetical order.
-- **The opponent's:** keep every move that leaves the line's `reach_pct` at or above `min_reach`. Scores aren't used.
+- **The opponent's:** keep every move scoring within `margin` of their best, however rarely it's played. Popularity plays no part, and the number of moves kept varies by position.
+  1. Ask Lichess for their top `candidates` moves.
+  2. Keep those within `margin` of the best.
+  3. Score each of those on its own, combine the two scores with the same `score` rule as for your moves, and apply `margin` again.
+  - If Lichess returns fewer moves than asked and all are within `margin`, or all `candidates` are, the list may be incomplete. The build reports these positions.
 
 The same config and cache always give the same book. Re-running only fetches responses that aren't in the cache. Deleting the cache fetches everything again, and the results may differ.
 
 Top-N and single scores often disagree. Across 121 moves in December 2026, the median difference was 0.05 and the largest 0.23, and neither was consistently deeper. That's why the default rule averages them.
 
-What to expect from the current book (42 positions: 19 as White, 23 as Black):
+What to expect:
 
-- **The reply isn't always the top score.** In 15 of the 42 positions, a more popular move was chosen over one that scored slightly higher, always by less than 0.10. Set `tie_margin = 0` for score only.
-- **Opponents often leave the book by move 3.** Share of games where you'd still have a prepared reply, assuming you play the book moves:
-  - White: 97% at move 2, 79% at move 3
-  - Black: 93% at move 1, 79% at move 2, 55% at move 3
-- **Rare opponent mistakes are mostly left out.** Lowering `min_reach` covers more, but adds positions to memorize.
+- **The reply isn't always the top score.** A more popular move can be chosen over one that scores slightly higher, by less than `tie_margin`. Set `tie_margin = 0` for score only.
+- **Opponent mistakes are left out.** Moves more than `margin` worse than their best have no prepared reply.
 
 ## Lichess endpoints
 
@@ -81,7 +83,7 @@ What to expect from the current book (42 positions: 19 as White, 23 as Black):
 `GET https://lichess.org/api/cloud-eval?fen=...&multiPv=N`
 
 - Looks up saved analysis. It does not run Stockfish for you.
-- `multiPv` is how many of the best moves to return. The documented maximum is 5. Up to 20 worked for the starting position, but larger N gave shallower analysis (see below), so don't rely on it.
+- `multiPv` is how many of the best moves to return. The documented maximum is 5, but that is not an upper bound in practice: up to 20 worked for the starting position. Larger N gave shallower analysis (see below), and we haven't tested N above 5 on other positions.
 - `pvs` lists the candidates, best first. In each `moves` string, the first move is the candidate and the rest is the expected continuation.
 - `cp` is hundredths of a pawn. Positive is good for White, even when it's Black's turn, so Black's best move has the lowest score.
 - Moves are in computer notation: `f1e1` means Re1, and castling appears as the king moving onto its rook (`e1h1`).
@@ -91,7 +93,7 @@ What to expect from the current book (42 positions: 19 as White, 23 as Black):
 - HTTP 429 means rate limited. Without the token, some positions kept returning 429 while popular ones (after 1. e4 or 1. d4) still worked.
   - Likely reason: Cloudflare answers popular positions from its own copies, so they never reach Lichess's limiter. The `cf-cache-status` response header shows this: `HIT` is a copy, `MISS` went to Lichess.
   - One of the failing positions (1. f3) worked when we sent the token.
-- On HTTP 429, the script waits 60 seconds and retries, up to 3 attempts.
+- On HTTP 429, the scripts wait 60 seconds and retry, up to 3 attempts. A limit that lasts longer than about 2 minutes therefore stops them.
 - The script pauses 0.1s between requests. The full run that produced the CSV used 0.5s; 0.1s is a deliberate choice, but it hasn't been tested on a full run. If all 3 attempts fail, the script stops without changing the existing CSV.
 - For bulk use, download the [full database](https://database.lichess.org/#evals).
 

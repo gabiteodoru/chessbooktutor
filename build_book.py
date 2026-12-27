@@ -6,7 +6,8 @@
 
 Run with: uv run build_book.py
 Settings, including the rule for choosing your move, are in builder_config.toml.
-Writes white.csv and black.csv, one row per position where it's your move.
+Writes white.csv and black.csv, one row per position where it's your move,
+and white_notes.txt and black_notes.txt, listing where the book may be incomplete.
 
 API responses are saved in cache.jsonl along with the request settings. The
 same config and cache always give the same book. Deleting the cache fetches
@@ -14,101 +15,46 @@ fresh data, which may differ because Lichess updates its scores and games.
 """
 
 import csv
-import json
-import os
-import time
 import tomllib
-from pathlib import Path
 
 import chess
-import requests
-from dotenv import load_dotenv
 
-HERE = Path(__file__).resolve().parent
-CACHE = HERE / "cache.jsonl"
+from lichess_api import HERE, Lichess, centipawns
+
 CONFIG = HERE / "builder_config.toml"
-EVAL_URL = "https://lichess.org/api/cloud-eval"
-GAMES_URL = "https://explorer.lichess.ovh/lichess"
 SCORE_RULES = ("top_n", "single", "average")
-MATE = 100_000  # centipawns; ranks any forced mate above any normal score
 FIELDS = ["moves", "reply", "score", "also_good", "reach_pct", "opening"]
-
-
-def cache_key(kind, params, position):
-    return kind, json.dumps(params, sort_keys=True), position
-
-
-class Lichess:
-    def __init__(self, config):
-        self.config = config
-        self.fetched = 0
-        load_dotenv(HERE / ".env")
-        self.session = requests.Session()
-        if token := os.getenv("LICHESS_TOKEN"):
-            self.session.headers["Authorization"] = f"Bearer {token}"
-        self.cache = {}
-        if CACHE.exists():
-            for line in CACHE.read_text().splitlines():
-                entry = json.loads(line)
-                key = cache_key(entry["kind"], entry["params"], entry["position"])
-                self.cache[key] = entry["data"]
-
-    def get(self, kind, url, board, **params):
-        """Fetch JSON for a position, or None if Lichess doesn't have it."""
-        position = board.epd()  # FEN without move counters, so transpositions match
-        key = cache_key(kind, params, position)
-        if key in self.cache:
-            return self.cache[key]
-        for _ in range(3):
-            resp = self.session.get(
-                url, params={"fen": f"{position} 0 1", **params}, timeout=30)
-            if resp.status_code != 429:
-                break
-            print(f"HTTP 429 from {url}: {resp.text[:200]!r}; waiting 60s...")
-            time.sleep(60)
-        else:
-            raise RuntimeError("Still rate limited after 3 attempts; try again later")
-        if resp.status_code == 404:
-            data = None
-        else:
-            resp.raise_for_status()
-            data = resp.json()
-        self.cache[key] = data
-        self.fetched += 1
-        with CACHE.open("a") as f:
-            f.write(json.dumps({"kind": kind, "params": params,
-                                "position": position, "data": data}) + "\n")
-        time.sleep(0.1)
-        return data
-
-    def evals(self, board, lines):
-        return self.get("eval", EVAL_URL, board, multiPv=lines)
-
-    def games(self, board):
-        opponent = self.config["opponent"]
-        return self.get("games", GAMES_URL, board, ratings=opponent["ratings"],
-                        speeds=opponent["speeds"], moves=30, topGames=0, recentGames=0)
 
 
 def count(entry):
     return entry["white"] + entry["draws"] + entry["black"]
 
 
-def centipawns(pv):
-    """White's score for one line of analysis, with mates as huge values."""
-    if "mate" in pv:
-        return MATE - pv["mate"] if pv["mate"] > 0 else -MATE - pv["mate"]
-    return pv["cp"]
+def log(line, message):
+    """Print progress for one position, indented by how deep it is."""
+    print(f"{'  ' * len(line)}{' '.join(line) or '(start)'}: {message}", flush=True)
 
 
-def score_candidates(lichess, board):
-    """Return {move: White's score in centipawns} using the configured rule."""
+def listing(board, scores):
+    """Moves with their scores in pawns, e.g. 'e5 +0.22, c5 +0.30'."""
+    return ", ".join(f"{board.san(m)} {s / 100:+.2f}" for m, s in scores.items())
+
+
+def score_candidates(lichess, board, pvs, within=None):
+    """Return {move: White's score in centipawns} using the configured rule.
+
+    pvs are the lines from a multi-move analysis. With `within`, moves further
+    than that behind the best line are skipped before any more requests.
+    """
     rule = lichess.config["my_move"]["score"]
-    result = lichess.evals(board, lichess.config["my_move"]["top_n"])
+    sign = 1 if board.turn == chess.WHITE else -1
+    best = max((centipawns(pv) * sign for pv in pvs), default=0)
     scores = {}
-    for pv in result["pvs"] if result else []:
+    for pv in pvs:
         move = board.parse_uci(pv["moves"].split()[0])
         top_n = centipawns(pv)
+        if within is not None and best - top_n * sign > within:
+            continue
         if rule == "top_n":
             scores[move] = top_n
             continue
@@ -128,7 +74,8 @@ def choose_reply(lichess, board):
     Moves within tie_margin of the best are tied. Ties go to the most-played
     move, then the higher score, then alphabetical order.
     """
-    scores = score_candidates(lichess, board)
+    result = lichess.evals(board, lichess.config["my_move"]["top_n"])
+    scores = score_candidates(lichess, board, result["pvs"] if result else [])
     if not scores:
         return None
     sign = 1 if board.turn == chess.WHITE else -1
@@ -141,36 +88,84 @@ def choose_reply(lichess, board):
     return tied[0], scores[tied[0]], [board.san(m) for m in tied[1:]]
 
 
+def opponent_moves(lichess, board, line, notes):
+    """The opponent's moves within `margin` of their best, best first.
+
+    Popularity plays no part. Anything that could make the list incomplete is
+    added to notes.
+    """
+    opponent = lichess.config["opponent"]
+    margin, wanted = opponent["margin"], opponent["candidates"]
+
+    def note(message):
+        log(line, f"  NOTE: {message}")
+        notes.append(f"{' '.join(line) or '(start)'}: {message}")
+
+    log(line, f"opponent to move, asking for their top {wanted}")
+    result = lichess.evals(board, wanted)
+    if not result:
+        result = lichess.evals(board, lichess.config["my_move"]["top_n"])
+        if not result:
+            note("no analysis, line ends here")
+            return []
+        note(f"no top {wanted} analysis, used fewer moves")
+    pvs = result["pvs"]
+    sign = 1 if board.turn == chess.WHITE else -1
+    best = max(centipawns(pv) * sign for pv in pvs)
+    close = sum(best - centipawns(pv) * sign <= margin for pv in pvs)
+    log(line, f"  got {len(pvs)} moves, {close} within {margin / 100:.2f}; "
+              "scoring each of those on its own")
+    if close == len(pvs) < board.legal_moves.count():
+        note(f"all {close} returned moves are within the margin, there may be more")
+    scores = score_candidates(lichess, board, pvs, within=margin)
+    if len(scores) < close:
+        note(f"{close - len(scores)} moves dropped, no single score")
+    if not scores:
+        return []
+    best = max(score * sign for score in scores.values())
+    kept = {move: score for move, score in
+            sorted(scores.items(), key=lambda x: (-x[1] * sign, x[0].uci()))
+            if best - score * sign <= margin}
+    log(line, f"  keeping {len(kept)} replies: {listing(board, kept)}")
+    return list(kept)
+
+
 def build(lichess, color):
-    rows, missing = [], []
-    min_reach = lichess.config["opponent"]["min_reach"]
+    rows, missing, notes = [], [], []
     max_moves = lichess.config["book"]["my_moves"]
 
     def visit(board, line, reach, my_moves):
         if board.turn != color:
             games = lichess.games(board)
             total = count(games)
-            for entry in games["moves"]:
-                next_reach = reach * count(entry) / total
-                if next_reach >= min_reach:
-                    child = board.copy()
-                    child.push_san(entry["san"])
-                    visit(child, line + [entry["san"]], next_reach, my_moves)
+            played = {m["san"]: count(m) for m in games["moves"]}
+            for move in opponent_moves(lichess, board, line, notes):
+                san = board.san(move)
+                # Only for information: popularity doesn't decide what's kept.
+                share = played.get(san, 0) / total if total else 0
+                child = board.copy()
+                child.push(move)
+                visit(child, line + [san], reach * share, my_moves)
             return
 
         reply = choose_reply(lichess, board)
         if reply is None:
+            log(line, "no analysis for your move, line ends here")
             missing.append(" ".join(line))
             return
         move, score, also_good = reply
         san = board.san(move)
+        log(line, f"your move {my_moves + 1} of {max_moves}: {san} ({score / 100:+.2f}), "
+                  f"{len(also_good)} others tied; {len(rows) + 1} positions so far, "
+                  f"{lichess.fetched} new requests")
         opening = lichess.games(board).get("opening") or {}
         rows.append({
             "moves": " ".join(line),
             "reply": san,
             "score": f"{score / 100:.3f}",
             "also_good": " ".join(also_good),
-            "reach_pct": f"{reach * 100:.1f}",
+            # Significant digits, so rare lines don't round to 0 (drill.py divides by this).
+            "reach_pct": f"{reach * 100:.6g}",
             "opening": opening.get("name", ""),
         })
         if my_moves + 1 < max_moves:
@@ -179,7 +174,7 @@ def build(lichess, color):
             visit(child, line + [san], reach, my_moves + 1)
 
     visit(chess.Board(), [], 1.0, 0)
-    return rows, missing
+    return rows, missing, notes
 
 
 def load_config():
@@ -192,7 +187,8 @@ def load_config():
 def main():
     lichess = Lichess(load_config())
     for name, color in [("white", chess.WHITE), ("black", chess.BLACK)]:
-        rows, missing = build(lichess, color)
+        print(f"\n=== Building the {name} book ===", flush=True)
+        rows, missing, notes = build(lichess, color)
         with (HERE / f"{name}.csv").open("w", newline="") as f:
             writer = csv.DictWriter(f, FIELDS)
             writer.writeheader()
@@ -200,6 +196,10 @@ def main():
         print(f"{name}.csv: {len(rows)} positions, {len(missing)} without a cloud eval")
         for line in missing:
             print(f"  no eval: {line}")
+        for note in notes:
+            print(f"  {note}")
+        report = [f"no eval: {line}" for line in missing] + notes
+        (HERE / f"{name}_notes.txt").write_text("".join(f"{r}\n" for r in report))
     print(f"{lichess.fetched} new API responses; the rest came from the cache")
 
 
