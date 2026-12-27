@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>chessbook drill</title>
+  <link rel="icon" href="/static/pieces/wN.png">
+  <link rel="stylesheet" href="/static/chessboard-1.0.0.min.css">
+  <link rel="stylesheet" href="/static/drill.css">
+</head>
+<body>
+  <main>
+    <div id="board-wrap">
+      <div id="board"></div>
+      <svg id="overlay" viewBox="0 0 8 8"></svg>
+    </div>
+
+    <section id="panel">
+      <div id="score-line"><span id="score"></span> <span id="depth"></span></div>
+      <p id="status" aria-live="polite"></p>
+
+      <div class="row">
+        <button id="prev" title="Left arrow key">◀ Take back</button>
+        <button id="next" title="Right arrow key">Redo ▶</button>
+        <button id="new">New game</button>
+      </div>
+
+      <label><input type="checkbox" id="show-correct"> Show correct move</label>
+      <label><input type="checkbox" id="choose"> Choose opponent move</label>
+      <div class="row" role="radiogroup" aria-label="Play as">
+        Play as
+        <label><input type="radio" name="color" value="white" checked> White</label>
+        <label><input type="radio" name="color" value="black"> Black</label>
+      </div>
+
+      <div id="options"></div>
+      <ol id="moves"></ol>
+      <div class="row"><button id="copy" title="Copy the moves on the board">Copy moves</button></div>
+    </section>
+  </main>
+
+  <script src="/static/jquery-3.4.1.min.js"></script>
+  <script src="/static/chessboard-1.0.0.min.js"></script>
+  <script src="/static/drill.js"></script>
+</body>
+</html>

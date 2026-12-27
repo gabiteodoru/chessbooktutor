@@ -1,0 +1,47 @@
+body {
+  margin: 0;
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #222;
+  background: #f6f4f0;
+}
+
+main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+  justify-content: center;
+  padding: 32px 16px;
+}
+
+#board-wrap { position: relative; width: 560px; }
+
+/* Above the pieces, but only the option labels take clicks. */
+#overlay { position: absolute; z-index: 10; pointer-events: none; }
+#overlay .last { fill: #ffe600; opacity: 0.25; }
+#overlay .arrow { opacity: 0.8; }
+#overlay .correct { --arrow: #15803d; }
+#overlay .option { --arrow: #1d4ed8; }
+#overlay line { stroke: var(--arrow); stroke-width: 0.14; }
+#overlay polygon, #overlay .label rect { fill: var(--arrow); }
+#overlay .label { pointer-events: auto; cursor: pointer; }
+#overlay text {
+  fill: #fff;
+  font: bold 0.22px system-ui, sans-serif;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+#panel { width: 320px; display: flex; flex-direction: column; gap: 12px; }
+#score { font-size: 40px; font-weight: 700; line-height: 1.1; }
+#depth { color: #666; }
+#status { margin: 0; min-height: 4.5em; }
+#status.wrong { color: #b91c1c; }
+#status.correct { color: #15803d; }
+
+.row, #options { display: flex; flex-wrap: wrap; gap: 8px; }
+button { font: inherit; padding: 4px 10px; }
+
+#moves { margin: 0; padding-left: 2em; }
+#moves span { display: inline-block; min-width: 5em; }
+#moves .undone { color: #aaa; }
+#moves .current { font-weight: 700; }

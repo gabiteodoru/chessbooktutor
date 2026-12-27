@@ -1,0 +1,19 @@
+# Settings for drill.py. The first three are only the starting values;
+# you can change them in the app.
+
+# Which side you play: "white" or "black"
+color = "white"
+
+# How the opponent moves:
+#   "random" - picks one of the book's opponent moves, all equally likely
+#   "choose" - shows those moves as arrows and you pick
+opponent = "random"
+
+# Show an arrow for the correct move.
+show_correct_move = false
+
+# Pause before a random opponent move, in milliseconds.
+reply_delay_ms = 0
+
+# The app runs at http://localhost:<port>
+port = 5000

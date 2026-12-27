@@ -46,8 +46,8 @@ uv run build_book.py    # writes white.csv and black.csv
 uv run score_moves.py   # optional: writes move_scores.csv
 ```
 
-- `builder_config.toml`: settings for building the data, including the rule for choosing your move. Each one is explained in the file. The planned drill app will read the CSVs and have its own `drill_config.toml`.
-- `cache.jsonl`: every Lichess response the book uses, with its request settings. This is the source data, so keep it.
+- `builder_config.toml`: settings for building the data, including the rule for choosing your move. Each one is explained in the file. The drill app (below) reads the CSVs and has its own `drill_config.toml`.
+- `cache.jsonl`: every Lichess response the book uses, with its request settings, plus scores the drill app has looked up. This is the source data, so keep it.
 - `white.csv` and `black.csv`: one row per position where it's your move.
   - `moves`: the moves so far. Positions are rebuilt from these, so FENs aren't stored.
   - `reply`: the one move to memorize
@@ -76,6 +76,33 @@ What to expect:
 - **The reply isn't always the top score.** A more popular move can be chosen over one that scores slightly higher, by less than `tie_margin`. Set `tie_margin = 0` for score only.
 - **Opponent mistakes are left out.** Moves more than `margin` worse than their best have no prepared reply.
 
+## The drill app
+
+```bash
+uv run drill.py    # then open http://localhost:5000
+```
+
+Play through the book by dragging pieces. Starting settings are in `drill_config.toml`.
+
+- **Score:** shown for every position, from White's point of view. New positions are looked up on Lichess and saved in `cache.jsonl`. If Lichess has no analysis, it says "No score".
+  - This is Lichess's score for the position itself, so it can differ slightly from `score` in the CSVs, which uses the configured rule.
+- **Wrong moves** stay on the board, with how much worse they score than the book move. Take them back, or play on for either side.
+- **Show correct move:** draws an arrow for the book move.
+- **Choose opponent move:** when off, the opponent plays a random book move, all equally likely. When on, you choose from arrows showing the score after each move, from White's point of view (`?` if it isn't saved). Both use only the opponent moves in the CSVs.
+- **Take back / Redo:** buttons or the left and right arrow keys. They go one player's move at a time, or two if the computer would move by itself at the first stop. They're ignored while the computer is about to reply.
+- **Copy moves:** copies the moves on the board as text, e.g. `1. e4 e5 2. Nf3`. Taken-back moves are left out.
+- After the last book move in a line there is no correct move to show, but scores still work.
+- Pawns always promote to a queen.
+
+Files: `drill.py` is the server and `static/` is the page. `lichess_api.py` holds the Lichess and cache code shared with `build_book.py`.
+
+Tests, which use a fake Lichess and don't change your data:
+
+```bash
+uv run --with playwright playwright install chromium-headless-shell    # first time only
+uv run tests/test_drill.py
+```
+
 ## Lichess endpoints
 
 ### Cloud evaluation: engine scores
@@ -93,7 +120,7 @@ What to expect:
 - HTTP 429 means rate limited. Without the token, some positions kept returning 429 while popular ones (after 1. e4 or 1. d4) still worked.
   - Likely reason: Cloudflare answers popular positions from its own copies, so they never reach Lichess's limiter. The `cf-cache-status` response header shows this: `HIT` is a copy, `MISS` went to Lichess.
   - One of the failing positions (1. f3) worked when we sent the token.
-- On HTTP 429, the scripts wait 60 seconds and retry, up to 3 attempts. A limit that lasts longer than about 2 minutes therefore stops them.
+- On HTTP 429, the scripts wait 60 seconds and retry, up to 3 attempts. A limit that lasts longer than about 2 minutes therefore stops them. The drill app doesn't wait or retry.
 - The script pauses 0.1s between requests. The full run that produced the CSV used 0.5s; 0.1s is a deliberate choice, but it hasn't been tested on a full run. If all 3 attempts fail, the script stops without changing the existing CSV.
 - For bulk use, download the [full database](https://database.lichess.org/#evals).
 
