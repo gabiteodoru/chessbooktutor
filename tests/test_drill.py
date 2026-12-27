@@ -139,6 +139,22 @@ def test_wrong_move_is_scored_and_saved(ui, lichess):
     assert lichess.calls == calls  # came from the cache
 
 
+@pytest.mark.parametrize("cp, expected", [
+    (30, "It's 0.10 worse."), (20, "It scores the same."), (15, "It's 0.05 better.")])
+@pytest.mark.parametrize("reply, verdict", [
+    ("e7e6", "Also good, but not the book move."), ("a7a6", "Not the book move.")])
+def test_difference_from_book_move_as_black(ui, lichess, reply, verdict, cp, expected):
+    after_e5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -"
+    drill.lichess.cache[lichess_api.cache_key("eval", {"multiPv": 1}, after_e5)] = (
+        FakeResponse(200, cp=20).json())
+    ui.page.check("input[value=black]")
+    ui.settle(0)
+    ui.play("e2e4")
+    lichess.response = FakeResponse(200, cp=cp)
+    ui.play(reply)
+    assert f"{verdict} {expected}" in ui.text("#status")
+
+
 def test_missing_score(ui, lichess):
     lichess.response = FakeResponse(404)
     ui.play("h2h4")

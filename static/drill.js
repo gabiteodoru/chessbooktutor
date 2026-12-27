@@ -143,13 +143,15 @@ function drawStatus() {
     status.className = verdict.result === "wrong" ? "wrong" : "correct";
     const reveal = $id("show-correct").checked;
     const bookScore = score?.book_score ? ` (${score.book_score})` : "";
-    const book = reveal ? ` The book move is ${verdict.book.san}${bookScore}.` : "";
-    if (verdict.result === "correct") parts.push("Correct.");
-    if (verdict.result === "also_good") parts.push(`Also good, but not the book move.${book}`);
-    if (verdict.result === "wrong") {
-      parts.push("Not the book move.");
-      if (score?.loss > 0) parts.push(`It's ${score.loss.toFixed(2)} worse.`);
-      parts.push(book.trim());
+    if (verdict.result === "correct") {
+      parts.push("Correct.");
+    } else {
+      parts.push(verdict.result === "also_good" ? "Also good, but not the book move."
+        : "Not the book move.");
+      const loss = score?.loss; // null or undefined if there's nothing to compare
+      if (loss === 0) parts.push("It scores the same.");
+      else if (loss) parts.push(`It's ${Math.abs(loss).toFixed(2)} ${loss > 0 ? "worse" : "better"}.`);
+      if (reveal) parts.push(`The book move is ${verdict.book.san}${bookScore}.`);
     }
   }
   if (over) {

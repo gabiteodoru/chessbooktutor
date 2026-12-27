@@ -17,7 +17,7 @@ import chess
 import requests
 from flask import Flask, jsonify, request
 
-from lichess_api import HERE, MATE, Lichess, cache_key, centipawns
+from lichess_api import HERE, Lichess, cache_key, centipawns
 
 CONFIG = tomllib.loads((HERE / "drill_config.toml").read_text())
 
@@ -149,7 +149,7 @@ def score():
     """White's score for a position, fetched and cached if it's new.
 
     If your last move wasn't the book move, also return the book move's score
-    and how much worse yours is, in pawns.
+    and how much worse yours is, in pawns (negative if yours scores better).
     """
     book, before, board = read_request()
     if board.is_game_over():
@@ -169,7 +169,8 @@ def score():
                     gap = sign * (centipawns(best[0]) - centipawns(pv))
                     reply["book_score"] = score_text(best[0])
                     # A gap involving a forced mate isn't a number of pawns.
-                    reply["loss"] = gap / 100 if abs(gap) < MATE / 2 else None
+                    mate = "mate" in best[0] or "mate" in pv
+                    reply["loss"] = None if mate else gap / 100
         return jsonify(reply)
     except (requests.RequestException, RuntimeError) as error:
         print(f"Score lookup failed: {error}")

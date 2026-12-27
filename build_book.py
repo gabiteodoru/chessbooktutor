@@ -164,7 +164,7 @@ def build(lichess, color):
             "reply": san,
             "score": f"{score / 100:.3f}",
             "also_good": " ".join(also_good),
-            # Significant digits, so rare lines don't round to 0 (drill.py divides by this).
+            # Significant digits, so rare lines don't round to 0.
             "reach_pct": f"{reach * 100:.6g}",
             "opening": opening.get("name", ""),
         })
