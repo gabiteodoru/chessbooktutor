@@ -1,19 +1,45 @@
-# Settings for drill.py. The first three are only the starting values;
-# you can change them in the app.
+# Settings for drill.py. Scores and losses are in pawns.
 
-# Which side you play: "white" or "black"
-color = "white"
-
-# How the opponent moves:
-#   "random" - picks one of the book's opponent moves, all equally likely
-#   "choose" - shows those moves as arrows and you pick
-opponent = "random"
-
-# Show an arrow for the correct move.
-show_correct_move = false
-
-# Pause before a random opponent move, in milliseconds.
-reply_delay_ms = 0
+# Starting values. Once you change these in the app, it remembers your choice in
+# settings.json and ignores the values here.
+color = "white"   # which side you play: "white" or "black"
+choose = false    # pick the opponent's moves yourself
+n = 4             # how many of your own moves to practise
 
 # The app runs at http://localhost:<port>
 port = 5000
+
+# Pause before the opponent's move, in milliseconds.
+reply_delay_ms = 0
+
+[judging]
+good = 0.3        # up to this far behind the best is good (green), and more is bad (red)
+close = 0.1       # when scores come from different analyses, how near `good` is too
+                  # close to call, so that Stockfish has to check
+min_depth = 20    # ignore saved analyses shallower than this
+
+[stockfish]
+command = "stockfish"
+depth = 20        # stop at this depth...
+seconds = 10      # ...or after this long
+threads = 6       # for each of two searches: the best move, and yours
+hash_mb = 256     # for each search
+
+# When to call a move bad before the search ends: from each depth on, how far past
+# `good` it has to be, twice in a row. measure_margins.py measures these.
+early_margins = [[8, 0.6], [12, 0.45], [16, 0.3]]
+
+[opponent]
+popular_share = 0.5       # the rest are good moves, all equally likely
+bands = [3, 4]            # rating bands in the popularity index: 1400-1799
+ratings = "1400,1600"     # the same bands, as Lichess's opening explorer names them
+speeds = "blitz,rapid"
+enough_games = 100        # below this, ask the opening explorer
+min_games = 20            # below this, popularity is ignored
+explorer_seconds = 1.0    # how long to wait for the explorer
+
+[stats]
+window = 50       # latest tries counted for each move number
+cap = 2.0         # a loss counts as at most this much, so one blunder can't swamp the rest
+helped = 1.0      # what looking at the good moves before moving counts as
+big = 1.0         # losses over this are also counted separately

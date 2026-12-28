@@ -1,184 +1,173 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["chess", "flask", "requests", "python-dotenv"]
+# dependencies = ["chess", "flask", "numpy", "requests", "python-dotenv"]
 # ///
-"""Practise the opening book on a board in your browser.
+"""Practise openings on a board in your browser.
 
 Run with: uv run drill.py, then open the address it prints.
-Settings are in drill_config.toml. Reads white.csv and black.csv. Scores that
-aren't in cache.jsonl yet are fetched from Lichess and added to it.
+Settings are in drill_config.toml. See the README for how it works.
 """
 
-import csv
-import threading
+import json
 import tomllib
 
 import chess
-import requests
 from flask import Flask, jsonify, request
 
-from lichess_api import HERE, Lichess, cache_key, centipawns
+from history import PLAYED, History, statistics
+from judging import Judge, LiveCache, score_text
+from opponent import Explorer, Opponent
+from position_index import HERE, Popularity, Scores
+from stockfish import Stockfish
 
-CONFIG = tomllib.loads((HERE / "drill_config.toml").read_text())
-
-app = Flask(__name__)
-# One attempt: when rate limited, report it instead of making the page wait.
-lichess = Lichess(attempts=1)
-lichess_lock = threading.Lock()  # Flask is threaded; the cache file isn't
-
-
-class Book:
-    """One side's book, indexed by position so transpositions match."""
-
-    def __init__(self, name):
-        self.color = chess.WHITE if name == "white" else chess.BLACK
-        self.mine = {}  # position -> (book move, also-good moves)
-        self.theirs = {}  # position -> set of the opponent's moves
-        with (HERE / f"{name}.csv").open(newline="") as f:
-            rows = list(csv.DictReader(f))
-        for row in rows:
-            line = row["moves"].split()
-            board = chess.Board()
-            for san in line[:-1]:
-                board.push_san(san)
-            if line:
-                move = board.parse_san(line[-1])
-                self.theirs.setdefault(board.epd(), set()).add(move)
-                board.push(move)
-            self.mine[board.epd()] = (
-                board.parse_san(row["reply"]),
-                [board.parse_san(san) for san in row["also_good"].split()])
+MAX_N = 13
+REMEMBERED = ("color", "choose", "n")  # settings changed in the app
 
 
-books = {name: Book(name) for name in ("white", "black")}
-
-
-def evaluate(board):
-    """Best saved analysis line for a position, as (pv, depth), or None."""
-    with lichess_lock:
-        data = lichess.evals(board, 1)
-    return (data["pvs"][0], data["depth"]) if data else None
-
-
-def score_text(pv):
-    return f"#{pv['mate']}" if "mate" in pv else f"{pv['cp'] / 100:+.2f}"
-
-
-def opponent_options(board, moves):
-    """The opponent's book moves with White's score after each, their best first.
-
-    Uses only saved scores, which the builder normally has for every book move,
-    so the arrows never wait for Lichess. The score is None if it isn't saved.
-    """
-    options = []
-    for move in moves:
-        child = board.copy()
-        child.push(move)
-        data = lichess.cache.get(cache_key("eval", {"multiPv": 1}, child.epd()))
-        pv = data["pvs"][0] if data else None
-        options.append((pv, {"uci": move.uci(), "san": board.san(move),
-                             "score": score_text(pv) if pv else None}))
-    sign = 1 if board.turn == chess.WHITE else -1
-    options.sort(key=lambda o: (o[0] is None, -sign * centipawns(o[0]) if o[0] else 0,
-                                o[1]["uci"]))
-    return [option for _, option in options]
-
-
-def read_request():
-    """Return (book, board before the last move or None, board)."""
-    body = request.get_json()
-    board, before = chess.Board(), None
-    for uci in body["moves"]:
-        before = board.copy()
+def read_moves(moves):
+    board = chess.Board()
+    for uci in moves:
         board.push(board.parse_uci(uci))
-    return books[body["color"]], before, board
+    return board
 
 
-@app.get("/")
-def index():
-    return app.send_static_file("index.html")
+def create_app(config, judge, opponent, history, typical, settings_file):
+    app = Flask(__name__)
+    settings = {name: config[name] for name in REMEMBERED}
+    if settings_file.exists():
+        settings |= json.loads(settings_file.read_text())
+
+    @app.get("/")
+    def index():
+        return app.send_static_file("index.html")
+
+    @app.get("/api/settings")
+    def get_settings():
+        return jsonify({**settings, "reply_delay_ms": config["reply_delay_ms"], "max_n": MAX_N})
+
+    @app.post("/api/settings")
+    def save_settings():
+        settings.update({k: v for k, v in request.get_json().items() if k in REMEMBERED})
+        settings_file.write_text(json.dumps(settings, indent=2) + "\n")
+        return jsonify(settings)
+
+    @app.post("/api/log")
+    def log():
+        """Add something you or the opponent did to the training history."""
+        body = request.get_json()
+        kind, moves = body["type"], body["moves"]
+        if kind not in PLAYED:
+            return jsonify({"error": f"Unknown event: {kind}"}), 400
+        details = {"line": body["line"], "color": body["color"], "moves": " ".join(moves)}
+        board = read_moves(moves)
+        if kind == "move":
+            details |= {"move": board.pop().uci(), "by": body["by"]}
+            details["position"] = board.epd()
+        elif kind == "help":
+            details["position"] = board.epd()
+        elif kind == "n":
+            details["n"] = body["n"]
+        history.add(kind, **details)
+        return jsonify({})
+
+    @app.post("/api/position")
+    def position():
+        board = read_moves(request.get_json()["moves"])
+        sans, replay = [], chess.Board()
+        for move in board.move_stack:
+            sans.append(replay.san_and_push(move))
+        outcome = board.outcome()
+        if outcome:
+            score, depth = outcome.result(), None
+        else:
+            score, depth = judge.position_score(board)
+            if score is None and board.move_stack:
+                move = board.pop()
+                score, depth = judge.move_score(board, move)
+                board.push(move)
+            score = score_text(score)
+        return jsonify({
+            "fen": board.fen(),
+            "legal": [move.uci() for move in board.legal_moves],
+            "sans": sans,
+            "score": score,
+            "depth": depth,
+            "over": outcome.termination.name.replace("_", " ").lower() if outcome else None,
+        })
+
+    @app.post("/api/checks")
+    def checks():
+        """What's known about each of your moves. The opponent's are null."""
+        body = request.get_json()
+        mine = chess.WHITE if body["color"] == "white" else chess.BLACK
+        board, found = chess.Board(), []
+        for uci in body["moves"]:
+            move = board.parse_uci(uci)
+            found.append(judge.verdict(board, move) if board.turn == mine else None)
+            board.push(move)
+        return jsonify(found)
+
+    @app.post("/api/reply")
+    def reply():
+        """Choose the opponent's move."""
+        board = read_moves(request.get_json()["moves"])
+        try:
+            move, by = opponent.pick(board)
+        except RuntimeError as error:
+            return jsonify({"error": str(error)}), 503
+        return jsonify({"uci": move.uci(), "by": by})
+
+    @app.post("/api/options")
+    def options():
+        """The moves the opponent could play, their best first."""
+        board = read_moves(request.get_json()["moves"])
+        sign = -1 if board.turn == chess.WHITE else 1
+        found = []
+        for move, played, total in opponent.options(board):
+            score, _ = judge.move_score(board, move)
+            found.append(((score is None, sign * (score or 0), -played), {
+                "uci": move.uci(), "san": board.san(move), "score": score_text(score),
+                "share": played / total if total else None}))
+        found.sort(key=lambda item: item[0])
+        return jsonify([option for _, option in found])
+
+    @app.post("/api/good")
+    def good():
+        """Every good move here. Ask again until it's done."""
+        board = read_moves(request.get_json()["moves"])
+        moves, done, depth, error = judge.list_good(board)
+        return jsonify({
+            "moves": [{"uci": move.uci(), "san": board.san(move), "score": score_text(score)}
+                      for move, score in moves.items()],
+            "done": done, "depth": depth, "error": error})
+
+    @app.get("/api/stats")
+    def stats():
+        color = request.args.get("color") or None
+        return jsonify(statistics(
+            history, config["judging"]["good"], config["stats"], typical, color))
+
+    return app
 
 
-@app.get("/api/config")
-def config():
-    return jsonify(CONFIG)
-
-
-@app.post("/api/position")
-def position():
-    """Everything about a position that the book and the rules can answer."""
-    book, before, board = read_request()
-
-    def describe(move, on):
-        return {"uci": move.uci(), "san": on.san(move)}
-
-    sans, replay = [], chess.Board()
-    for move in board.move_stack:
-        sans.append(replay.san_and_push(move))
-
-    correct, options = None, []
-    if board.turn == book.color:
-        if entry := book.mine.get(board.epd()):
-            correct = describe(entry[0], board)
-    else:
-        options = opponent_options(board, book.theirs.get(board.epd(), ()))
-
-    verdict = None  # how your last move compares to the book
-    if before and before.turn == book.color:
-        if entry := book.mine.get(before.epd()):
-            move = board.peek()
-            result = ("correct" if move == entry[0]
-                      else "also_good" if move in entry[1] else "wrong")
-            verdict = {"result": result, "book": describe(entry[0], before)}
-
-    outcome = board.outcome(claim_draw=True)
-    return jsonify({
-        "fen": board.fen(),
-        "turn": "white" if board.turn == chess.WHITE else "black",
-        "legal": [move.uci() for move in board.legal_moves],
-        "sans": sans,
-        "correct": correct,
-        "options": options,
-        "verdict": verdict,
-        "over": outcome.termination.name.replace("_", " ").lower() if outcome else None,
-    })
-
-
-@app.post("/api/score")
-def score():
-    """White's score for a position, fetched and cached if it's new.
-
-    If your last move wasn't the book move, also return the book move's score
-    and how much worse yours is, in pawns (negative if yours scores better).
-    """
-    book, before, board = read_request()
-    if board.is_game_over():
-        return jsonify({"score": board.result(), "depth": None})
+def main():
+    config = tomllib.loads((HERE / "drill_config.toml").read_text())
+    history = History(HERE / "history.jsonl")
+    live = LiveCache(HERE / "data/live_cache.jsonl")
+    stockfish = Stockfish(config["stockfish"])
+    judge = Judge(config, Scores(), live, history, stockfish)
+    opponent = Opponent(config, judge, Popularity(), Explorer(config, live), stockfish)
+    typical = json.loads((HERE / "typical_player.json").read_text())
+    app = create_app(config, judge, opponent, history, typical, HERE / "settings.json")
+    # Finish checks that were still running when the app was last closed.
+    for position, uci in history.unjudged():
+        judge.verdict(chess.Board(f"{position} 0 1"), chess.Move.from_uci(uci))
+    print(f"Open http://localhost:{config['port']}")
     try:
-        found = evaluate(board)
-        if not found:
-            return jsonify({"score": None, "depth": None})
-        pv, depth = found
-        reply = {"score": score_text(pv), "depth": depth}
-        if before and before.turn == book.color:
-            entry = book.mine.get(before.epd())
-            if entry and entry[0] != board.peek():
-                before.push(entry[0])
-                if best := evaluate(before):
-                    sign = 1 if book.color == chess.WHITE else -1
-                    gap = sign * (centipawns(best[0]) - centipawns(pv))
-                    reply["book_score"] = score_text(best[0])
-                    # A gap involving a forced mate isn't a number of pawns.
-                    mate = "mate" in best[0] or "mate" in pv
-                    reply["loss"] = None if mate else gap / 100
-        return jsonify(reply)
-    except (requests.RequestException, RuntimeError) as error:
-        print(f"Score lookup failed: {error}")
-        limited = isinstance(error, RuntimeError)
-        message = "Rate limited by Lichess" if limited else "Couldn't reach Lichess"
-        return jsonify({"error": message}), 503
+        app.run(port=config["port"])
+    finally:
+        stockfish.close()
 
 
 if __name__ == "__main__":
-    print(f"Open http://localhost:{CONFIG['port']}")
-    app.run(port=CONFIG["port"])
+    main()

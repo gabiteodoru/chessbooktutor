@@ -12,6 +12,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 SCORES = HERE / "data/scores"
+POPULARITY = HERE / "data/popularity"
 
 # The scores index is split into parts by the top bits of the position's key.
 PART_BITS = 8
@@ -73,3 +74,30 @@ class Scores:
                 return []
             found[analysis, depth][move] = score
         return [(depth, moves) for (_, depth), moves in found.items()]
+
+
+class Popularity:
+    """The popularity index: how often each move was played in a position."""
+
+    def __init__(self, folder=POPULARITY):
+        self.keys, self.infos, self.counts = (
+            np.load(folder / f"{name}.npy", mmap_mode="r")
+            for name in ("keys", "infos", "counts"))
+
+    def moves(self, board, bands):
+        """{move: times played} by players in these rating bands.
+
+        Bands are numbered as in build_popularity.py: 3 is 1400-1599. As with
+        scores, an entry with an illegal move belongs to another position.
+        """
+        key = np.uint64(position_key(board.epd()))
+        start = int(np.searchsorted(self.keys, key))
+        end = int(np.searchsorted(self.keys, key, side="right"))
+        found = defaultdict(int)
+        for info, count in zip(self.infos[start:end].tolist(), self.counts[start:end].tolist()):
+            move = unpack_move(info & 0x7FFF)
+            if not board.is_legal(move):
+                return {}
+            if info >> 16 & 7 in bands:
+                found[move] += count
+        return dict(found)

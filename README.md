@@ -8,41 +8,66 @@ Practise chess openings against the moves you'll really face, judged by Stockfis
 - **"Opening" just means the beginning of the game.** There's no fixed set of lines to memorize. Any move within 0.3 pawns of the best is good, and only real mistakes need work.
 - **Start small:** practise the first N moves, and move on to N+1 once they're reliably clean.
 
-This replaced an earlier approach: memorizing one chosen reply per position. The drill app and `build_book.py` still work the old way. **[This sprint](#this-sprint) describes what to build next.**
+This replaced an earlier approach: memorizing one chosen reply per position. `build_book.py` still works that way, but the [drill app](#the-drill-app) no longer uses its book.
 
-## This sprint
+## How the drills are designed
 
-Get the new drills running in the app, with a new interface, for N up to about 6-8. The data for that is ready (see [Local Lichess data](#local-lichess-data)).
+Built for N from 4 up to about 6-8. For how to use the app, see [The drill app](#the-drill-app).
 
-### Decided
+### Principles
 
 - **Play on from any good move.** Good means within 0.3 of the best. The game continues from the move you played, and the app never sends you back to a "book move", since that would feel like a correction.
 - **The opponent plays two kinds of moves:**
   - **Popular:** what players at your level (1400-1799) play, in proportion to how often. This includes popular mistakes.
   - **Good:** every move the scores index lists within 0.3 of the best, even if few people play it. Good moves found in neither source are skipped.
 - **Your good moves become opponent moves.** If you play a move that isn't in the opponent's pool and it scores within 0.3 of the best, add it to the pool. The app can then play it against you when you're on the other side.
-- **Judge each move after it's played:** first from saved scores (live cache, then scores index). Stockfish runs only if they don't settle it, never while you're thinking.
+- **Judge each move after it's played:** first from saved scores (live cache and scores index). Stockfish runs only if they don't settle it, and never starts on a position before you've moved, unless you ask for the good moves.
 - **Never make the player wait.** The opponent replies straight away. A late verdict appears when it's ready, says which move it's about, and offers to go back if it was a mistake.
 - **Live cache:** save everything looked up or computed while playing, with its source and depth. A shallower result never replaces a deeper one. This also keeps verdicts the same from one day to the next.
 - **Training history is separate from the cache.** The cache can be rebuilt, but the history can't.
-- **Track accuracy** and move from N to N+1 when it's high enough. Report it separately for popular and good opponent moves, and for positions seen for the first time, to show whether practising one kind helps with the other.
+- **Measure the loss itself,** in pawns behind the best move, not just whether a move was good. Report it separately for popular and good opponent moves, and for positions seen for the first time, to show whether practising one kind helps with the other.
+- **Nudge, don't enforce.** There's no fixed end to a line: you can stop early, play past N, take moves back or change N at any time.
 
-### Suggested, not confirmed
+### Choices
 
-Starting values, best kept as settings:
+The numbers are settings in `drill_config.toml`.
 
-- **Mix:** 80% popular moves, 20% good moves (all equally likely).
-- **Moving to N+1:** 90% of the last 50 lines played with no mistakes, not counting reviews. For comparison, moves by 1400-1799 players would give roughly 55% clean lines at N=3 and 30% at N=5.
-- **Three levels:** under 0.3 behind the best is fine, 0.3 to 1.0 is inaccurate, and over 1.0 is a mistake. Whether an inaccuracy counts against a clean line is still open.
-- **Total loss per line:** at most about 0.5, because several small losses add up.
-- **Review pile:** positions where you made a mistake come back later. Any good move counts as correct.
-- **Stockfish's limit:** depth 20 or 10 seconds, whichever comes first. Between sessions, recheck mistakes and close calls with a deeper search.
-- **Thin data:** when a position has fewer than about 100 games, use nearby rating bands, then the opening explorer.
+- **Mix:** each opponent move is a 50/50 draw between popular and good.
+- **Few games:** popularity comes from local games at 1400-1799. Below 100 games, the app asks the opening explorer, at most once per action, and waits up to a second. If that fails, it uses the local games if there are at least 20, otherwise only good moves. If there are no saved good moves either, Stockfish picks one quickly.
+- **Green or red:** up to 0.3 behind the best is green, and anything more is red. Red means take it back, so that you don't practise positions that come after a bad move. The same 0.3 decides which moves the opponent and "Show good moves" treat as good.
+- **Stockfish's limit:** depth 20 or 10 seconds, whichever comes first. Two searches run side by side, one for the best move and one for yours, and are compared at the same depth.
+- **Calling a move bad early:** Stockfish has no error bars, so `early_margins` sets how far past 0.3 a move has to be at each depth. The current values come from only 14 positions. `uv run measure_margins.py` (5 minutes) measures them better.
+- **Small losses add up** in the stats, instead of counting as zero. A first test with `uv run small_losses.py` suggests they're real, not just noise: over 4 moves, each pawn of small losses cost about 0.9 pawns (578 lines, December 2026).
+  - Only 19 of those lines lost more than 0.4 in total.
+  - It used saved scores of depth 30+. The app's own depth-20 checks are noisier.
+  - The same scores are used on both sides of the comparison, which may push the result up.
+
+### How stats are counted
+
+Everything is worked out from `history.jsonl`, so these rules can change without losing data.
+
+- **Your first try in each position counts, once per line.** Taking back a good move to explore costs nothing, and correcting a bad one doesn't erase it.
+- **"Show good moves" before moving counts as losing 1 pawn.** Afterwards it's free.
+- **After you've chosen an opponent move,** the rest of that line is counted separately.
+- **The main number is your total loss over your first N moves:** the average loss at each move number, from the last 50 tries, added up. Counting whole lines instead would leave out the ones you quit after a mistake.
+- **Each loss counts as at most 2 pawns,** so that one blunder can't swamp the rest. Losses over 1 pawn are also counted separately, since an average can hide them.
+- **A perfect player wouldn't score exactly 0.** Losses can't be negative, so errors in the scores only push the average up. That's why the stats show a typical player next to you, instead of a fixed target.
+- **The typical player** is simulated from moves by 1400-1799 players, against the same opponent, by `uv run typical_player.py`. The first run (237 lines) gave a total loss of 0.54 at N=4, 0.71 at N=5, 0.89 at N=6 and 1.22 at N=8. These are probably slightly low, for reasons listed in the script.
+
+### When to move up to N+1
+
+You decide. The app doesn't suggest it yet, because we don't know how far below a typical player is good enough. After a few hundred lines, choose a rule from the real numbers. Ideas:
+
+- **Move up when your loss stops improving.**
+- **Compare it with your score changes:** how much the position's own score changed with each of your moves. Unlike losses, these can go up as well as down, so errors mostly cancel over many moves.
+  - The score after N moves is the starting score, plus all your changes, plus all the opponent's. Adding up only yours leaves out the opponent's mistakes.
+  - Changes that go up on your own move are impossible with perfect scores, so they show how noisy the scores are.
+  - The history has every move, so this can be worked out for old games too. Positions without a saved score would need Stockfish.
 
 ### Rules for comparing scores
 
 - **Compare your move and the best move from the same source,** and ideally the same analysis. A deep saved score and a quick local one can differ enough to flip a verdict.
-- **Don't call a move a mistake when it's close to a cutoff.** Search longer, and if it's still unclear, count it as fine.
+- **If the two scores come from different analyses and the loss is close to 0.3,** let Stockfish check it.
 - **If a saved list reaches past 0.3 and your move isn't on it,** it isn't a good move, though we don't know how bad it is.
 - **If your move isn't listed,** the position after it may have its own score in the index.
 
@@ -60,14 +85,17 @@ Measured in games by 1400-1799 players, as the share of moves played that have a
 
 The share of positions seen 100+ times by those players falls sooner: 92% at move 3, 73% at move 4, 47% at move 5, 23% at move 6 and 8% at move 7.
 
+In practice, the opponent's rarer moves make it run out sooner. In 261 simulated lines (80% popular and 20% good opponent moves), this is how often nothing saved settled one of your moves, so Stockfish would have to:
+
+- Move 4: 3%
+- Move 5: 12%
+- Move 6: 19%
+- Move 7: 28%
+- Move 8: 52%
+
+In the same lines, the share of your positions with fewer than 100 local games was 32% at move 4, 59% at move 5 and 84% at move 6. The opponent's positions should be similar, which is why the app keeps an online fallback.
+
 About 40% of the listed good moves are played less than 5% of the time, and about 20% less than 1%, with no clear change between moves 2 and 7. That's why the opponent needs both kinds of moves.
-
-### Still to write
-
-- Lookup for the popularity index. As in `Scores.analyses()`, ignore an entry if any of its moves is illegal in the position, in case two positions share a key.
-- Choosing opponent moves, judging moves, and running Stockfish in the background. Tie each result to its position, since it can arrive after you've moved, taken back or started a new game.
-- The live cache and the training history.
-- The new interface, new tests, and an updated drill section in this file.
 
 ## Usage
 
@@ -102,15 +130,15 @@ All current scores fall between 0.00 and +0.55.
 
 ## The book to memorize
 
-This is the earlier approach, which the drill app uses until the sprint is done.
+This is the earlier approach. The drill app doesn't use the book, only the game counts saved in `cache.jsonl`.
 
 ```bash
 uv run build_book.py    # writes white.csv and black.csv
 uv run score_moves.py   # optional: writes move_scores.csv
 ```
 
-- `builder_config.toml`: settings for building the data, including the rule for choosing your move. Each one is explained in the file. The drill app (below) reads the CSVs and has its own `drill_config.toml`.
-- `cache.jsonl`: every Lichess response the book uses, with its request settings, plus scores the drill app has looked up. This is the source data, so keep it.
+- `builder_config.toml`: settings for building the data, including the rule for choosing your move. Each one is explained in the file. The drill app has its own `drill_config.toml`.
+- `cache.jsonl`: every Lichess response the book uses, with its request settings, plus scores the old drill app looked up. This is the source data, so keep it.
 - `white.csv` and `black.csv`: one row per position where it's your move.
   - `moves`: the moves so far. Positions are rebuilt from these, so FENs aren't stored.
   - `reply`: the one move to memorize
@@ -145,27 +173,45 @@ What to expect:
 uv run drill.py    # then open http://localhost:5000
 ```
 
-Play through the book by dragging pieces. Starting settings are in `drill_config.toml`.
+Drag pieces to play, and the opponent replies. It needs both indexes in `data/` and Stockfish (see [Local Lichess data](#local-lichess-data)). Settings are in `drill_config.toml`. For the reasoning, see [How the drills are designed](#how-the-drills-are-designed).
 
-- **Score:** shown for every position, from White's point of view. New positions are looked up on Lichess and saved in `cache.jsonl`. If Lichess has no analysis, it says "No score".
-  - This is Lichess's score for the position itself, so it can differ slightly from `score` in the CSVs, which uses the configured rule.
-- **Wrong moves** stay on the board. Take them back, or play on for either side.
-- **Difference from the book move:** shown for wrong and also-good moves, as worse, better or the same. It's left out if Lichess has no score for either move, or if either score is a forced mate.
-- **Show correct move:** draws an arrow for the book move.
-- **Choose opponent move:** when off, the opponent plays a random book move, all equally likely. When on, you choose from arrows showing the score after each move, from White's point of view (`?` if it isn't saved). Both use only the opponent moves in the CSVs.
+- **Score:** the saved score of the position, from White's point of view, or "No score" if there isn't one.
+- **Verdict:** how far your last move was behind the best, in green or red. If nothing saved settles it, Stockfish checks it, and you see its depth and score change live. Wait for it or play on, as you like.
+- **Late verdicts:** if an earlier move turns out to be bad after you've played on, it's listed with a "Go back" button. The move list is colored by verdict too.
+- **Show good moves:** draws arrows with scores for every good move in this position. Stockfish fills in the list if it's incomplete.
+- **Practise my first N moves:** the arrows change N. New game turns green once you've made N moves.
+- **Stats:** your loss by move number and situation, next to a typical player's, and the positions that cost you most.
+- **Choose opponent move:** shows every move the opponent might play as an arrow with its score (`?` if there's none), and as a button that adds how often it's played.
 - **Take back / Redo:** buttons or the left and right arrow keys. They go one player's move at a time, or two if the computer would move by itself at the first stop. They're ignored while the computer is about to reply.
 - **Copy moves:** copies the moves on the board as text, e.g. `1. e4 e5 2. Nf3`. Taken-back moves are left out.
-- After the last book move in a line there is no correct move to show, but scores still work.
 - Pawns always promote to a queen.
+- Checks still running when you close the app are finished the next time you start it.
 
-Files: `drill.py` is the server and `static/` is the page. `lichess_api.py` holds the Lichess and cache code shared with `build_book.py`.
+Code:
 
-Tests, which use a fake Lichess and don't change your data:
+- `drill.py`: the server. `static/` is the page.
+- `judging.py`: saved scores, the live cache and verdicts
+- `stockfish.py`: background searches, newest first
+- `opponent.py`: the opponent's moves and the opening explorer
+- `history.py`: the training history and stats
+
+Files it writes:
+
+- `history.jsonl`: everything you do, and every verdict. It can't be rebuilt, so keep it in git. The format is described at the top of `history.py`.
+- `settings.json`: N, color and "Choose opponent move", as you last left them (git-ignored)
+- `data/live_cache.jsonl`: explorer answers and Stockfish results. Safe to delete.
+
+Tests, which take about 25 seconds, use fakes for Lichess and the saved data, and don't change your files:
 
 ```bash
 uv run --with playwright playwright install chromium-headless-shell    # first time only
 uv run tests/test_drill.py
 ```
+
+Two traps when testing or timing:
+
+- Playwright's `wait_for_function` treats an async check as passed before it finishes. Wait for something synchronous, then use `evaluate()` for the async part.
+- Use `time.monotonic()` for timing. The WSL clock can jump: `time.time()` once gave a reply time of -2.2 seconds.
 
 ## Lichess endpoints
 
@@ -185,7 +231,7 @@ uv run tests/test_drill.py
 - HTTP 429 means rate limited. Without the token, some positions kept returning 429 while popular ones (after 1. e4 or 1. d4) still worked.
   - Likely reason: Cloudflare answers popular positions from its own copies, so they never reach Lichess's limiter. The `cf-cache-status` response header shows this: `HIT` is a copy, `MISS` went to Lichess.
   - One of the failing positions (1. f3) worked when we sent the token.
-- On HTTP 429, the scripts wait 60 seconds and retry, up to 3 attempts. A limit that lasts longer than about 2 minutes therefore stops them. The drill app doesn't wait or retry.
+- On HTTP 429, the scripts wait 60 seconds and retry, up to 3 attempts. A limit that lasts longer than about 2 minutes therefore stops them. The drill app doesn't use this service. After a 429 from the opening explorer, it uses local data for a minute.
 - The script pauses 0.1s between requests. The full run that produced the CSV used 0.5s; 0.1s is a deliberate choice, but it hasn't been tested on a full run. If all 3 attempts fail, the script stops without changing the existing CSV.
 - A second token on the same account shares the same limit.
 - For bulk use, download the scores file (see [Local Lichess data](#local-lichess-data)).
@@ -199,6 +245,8 @@ uv run tests/test_drill.py
 - `ratings` and `speeds` are optional filters in Lichess's API spec, but `lichess_api.py` expects both in the config. Changing either means fetching the game counts again, because the cache stores the settings with each response.
 - We called it with the token; we didn't test it without one.
 - We don't know its request limit. The 3,000 per day above is for cloud evaluation only.
+- It usually answers in 0.1 to 0.2 seconds, or about 0.5 for the first request.
+- It has more games than our file, which is about a tenth of one month, but not for everything: after unusual moves it often had none either.
 
 ## Local Lichess data
 
@@ -229,7 +277,7 @@ uv run build_scores.py    # about 12 minutes; --share 0.01 for a quick sample
 - To look up a position: `Scores().analyses(board)` in `position_index.py`. It returns a list of `(depth, {move: score})`, in centipawns from White's point of view. Forced mates are stored as numbers near 32,000 (see `encode_mate()`).
 - Positions are stored as 64-bit hashes, so two could in theory share one. Entries with an illegal move are ignored, which catches most such cases.
 - Checked against the original file: about 165,000 positions, all identical.
-- `drill.py` and `build_book.py` don't use it yet.
+- The drill app uses it, but `build_book.py` doesn't yet.
 
 ### Games files
 
@@ -248,13 +296,17 @@ uv run build_popularity.py    # about 18 minutes; --share 0.05 for a quick sampl
 
 - Counts every move played in every position up to move 13, from the 5.8 million rated blitz and rapid games in our file. Games with bots are left out.
 - Counts are kept separately by speed and by the rating of the player making the move, in bands of 200.
-- Writes `data/popularity/` (1.4 GB): 67 million positions, most of them seen only once. The format is described at the top of the script. There's no lookup code yet.
+- Writes `data/popularity/` (1.4 GB): 67 million positions, most of them seen only once. The format is described at the top of the script. To look up a position: `Popularity().moves(board, bands)` in `position_index.py`.
 
 ### Stockfish
 
 - Version 19 is in `~/stockfish-19/`, and the `stockfish` command runs it. The machine has 16 threads, and WSL has 11 GB of memory.
 - Unlike the saved scores, it can list as many moves as you ask for in any position (`MultiPV`).
 - **Results vary between runs** when it uses several threads. In one position, h3 scored +0.30 in one search and +0.60 in another, both at depth 19. The scores there only settled from about depth 26, after more than a minute.
+- **Speed:** with two searches side by side, 6 threads each, it usually reached depth 12 in about 0.1 seconds, depth 16 in 0.5 and depth 20 in 2.
+- **How far to trust each depth:** in 14 positions, losses at depths 12 to 20 came out up to about 0.3-0.5 higher than the deep saved ones (95th percentile), and going deeper didn't clearly help. With so few positions, one or two outliers decide that figure. A second try with 9 positions gave 0.3-0.6. If a longer run agrees, the 0.3 margin from depth 16 in `early_margins` is too small.
+- **The scores index can't measure this at shallow depths,** because it has hardly any analyses below depth 20. From depth 20 to 23, its losses were up to about 0.17 higher than the deepest analysis of the same position (95th percentile, 725 comparisons).
+- **Starting it can take seconds** while another search is using the processor. The app starts the engine for quick opponent moves when it opens. Before that, one reply took 6 seconds.
 
 ### Reading them quickly
 
@@ -379,8 +431,22 @@ Ready-made opening books (such as Polyglot `.bin` files) don't solve this. They 
 
 ## Possible next steps
 
-After this sprint:
+To do first, one at a time and with the drill app closed, since both compete with it for the processor:
 
+```bash
+uv run measure_margins.py                 # 5 minutes
+uv run typical_player.py --seconds 300    # 5 minutes
+```
+
+- **`measure_margins.py`** shows how far off Stockfish is at each depth. It only prints results. Use them to set `early_margins` in `drill_config.toml`, which now rests on 14 positions.
+- **`typical_player.py`** replaces `typical_player.json`, which now rests on 237 lines and is roughest at moves 7 and 8. Restart the app to see the new numbers in the stats, and update the totals in [How stats are counted](#how-stats-are-counted).
+
+Later:
+
+- **Practise what you miss:** have the opponent steer towards positions you've missed, using `history.jsonl`.
+- **"That was a slip" button,** so a mouse slip doesn't count as a miss.
+- **Recheck verdicts** on misses and close calls with a deeper search, between sessions.
+- **Suggest when to raise N** (see [When to move up to N+1](#when-to-move-up-to-n1)).
 - **Test how long Stockfish needs.** Run it for different times, several times each, on positions with deep saved scores. That shows when its verdicts settle, and how close to a cutoff is too close to call.
 - **Prepare for N above 8,** where few positions have saved scores. Between sessions, let Stockfish work through the positions likely to come next, including the opponent's good moves.
 - **Try Maia** for the opponent's moves where there are too few games. It's an engine that predicts what players of a given rating would play.

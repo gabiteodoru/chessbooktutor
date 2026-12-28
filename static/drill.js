@@ -1,74 +1,123 @@
 // The game is `moves` (computer notation), of which the first `ply` are on the
-// board. The rest have been taken back and can be redone.
+// board. The rest have been taken back and can be redone. `moves` is replaced,
+// never changed, when a different move is played, so an answer about an old
+// game can be recognised and ignored.
 let moves = [];
 let sans = []; // same moves in standard notation
 let ply = 0;
-// For each position in the game: does the book have a reply for the opponent to
-// play by itself? undefined until the position has loaded.
-let bookReplies = [];
+let line = ""; // identifies the game in the training history
+let checks = []; // for each move: how good it is, or null if it's the opponent's
+let told = new Set(); // plies of bad moves you've already been told about
+let overAt = null; // ply at which the game ended, if it did
 let position = null; // server's answer for the current position; null while loading
-let score = null;
+let options = []; // the opponent's possible moves, when you choose them
+let good = null; // answer to "Show good moves" for this position
+let problem = ""; // what went wrong, if something did
+let replyFailed = false; // the computer couldn't move, so you can
 let version = 0; // goes up on every change, so late answers can be ignored
 let replyTimer = null;
-let replyDelay = 500;
+let checkTimer = null;
+let replyDelay = 0;
+let n = 4;
+let maxN = 13;
 let board;
+
+const POLL_MS = 150;
 
 const $id = (id) => document.getElementById(id);
 const colorInput = (color) => document.querySelector(`input[name=color][value=${color}]`);
 const myColor = () => (colorInput("white").checked ? "white" : "black");
 const isRandom = () => !$id("choose").checked;
-const computerMovesAt = (n) => isRandom() && bookReplies[n] === true;
+const isMine = (at) => (at % 2 === 0) === (myColor() === "white");
+const computerMovesAt = (at) => isRandom() && !isMine(at) && at !== overAt;
 // From your move until the computer has replied, or turned out not to.
-const waitingForComputer = () => isRandom() && bookReplies[ply] !== false;
+const waitingForComputer = () => computerMovesAt(ply) && !replyFailed;
+const myMovesPlayed = () => moves.slice(0, ply).filter((_, i) => isMine(i)).length;
 
-async function post(path, count) {
-  const response = await fetch(path, {
+async function request(path, body) {
+  const response = await fetch(path, body && {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ color: myColor(), moves: moves.slice(0, count) }),
+    body: JSON.stringify(body),
   });
-  if (!response.ok && response.status !== 503) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(answer.error ?? `HTTP ${response.status}`);
+  return answer;
 }
+
+function describeError(error) {
+  // fetch() throws a TypeError when it can't connect.
+  return error instanceof TypeError ? "Can't reach drill.py. Is it still running?" : error.message;
+}
+
+// Add to the training history, one at a time so that they stay in order.
+let logged = Promise.resolve();
+function log(type, details = {}) {
+  const event = { type, line, color: myColor(), moves: moves.slice(0, ply), ...details };
+  logged = logged.then(() => request("/api/log", event)).catch((error) => {
+    problem = `Couldn't save your history. ${describeError(error)}`;
+    draw();
+  });
+  return logged;
+}
+
+function saveSettings() {
+  request("/api/settings", { color: myColor(), choose: $id("choose").checked, n })
+    .catch((error) => { problem = describeError(error); draw(); });
+}
+
+// ---- Playing ----
 
 // Load and draw the current position, and let the computer move if it's its turn.
 async function refresh() {
   const mine = ++version;
+  const here = moves.slice(0, ply);
   clearTimeout(replyTimer);
   position = null;
-  score = null;
+  options = [];
+  good = null;
+  problem = "";
+  replyFailed = false;
   draw();
+  updateChecks();
   try {
-    const answer = await post("/api/position", ply);
+    const answer = await request("/api/position", { moves: here });
     if (mine !== version) return;
     position = answer;
     sans.splice(0, ply, ...answer.sans);
-    bookReplies[ply] = answer.options.length > 0 && answer.verdict?.result !== "wrong";
+    if (answer.over) overAt = ply;
     board.position(answer.fen);
     draw();
-    if (computerMovesAt(ply)) {
-      const pick = answer.options[Math.floor(Math.random() * answer.options.length)];
-      replyTimer = setTimeout(() => play(pick.uci), replyDelay);
+    if (answer.over || isMine(ply)) return;
+    if (isRandom()) {
+      const reply = await request("/api/reply", { moves: here });
+      if (mine !== version) return;
+      replyTimer = setTimeout(() => play(reply.uci, reply.by), replyDelay);
+    } else {
+      const found = await request("/api/options", { moves: here });
+      if (mine !== version) return;
+      options = found;
+      draw();
     }
-    const scored = await post("/api/score", ply);
-    if (mine !== version) return;
-    score = scored;
   } catch (error) {
     if (mine !== version) return;
-    if (!position) bookReplies[ply] = false; // no reply is coming, so don't wait for one
-    score = { error: "Can't reach drill.py. Is it still running?" };
+    problem = describeError(error);
+    replyFailed = true;
+    draw();
   }
-  draw();
 }
 
-function play(uci) {
+function play(uci, by = isMine(ply) ? "me" : "chosen") {
   if (moves[ply] !== uci) {
     // A different move replaces whatever was taken back.
     moves = [...moves.slice(0, ply), uci];
     sans = sans.slice(0, ply);
-    bookReplies = bookReplies.slice(0, ply + 1);
+    checks = checks.slice(0, ply);
+    told = new Set([...told].filter((at) => at < ply));
+    if (overAt !== null && overAt > ply) overAt = null;
   }
   ply += 1;
+  log("move", { by });
   refresh();
 }
 
@@ -78,37 +127,102 @@ function play(uci) {
 function stepTarget(direction) {
   let target = ply + direction;
   // If there's no reply to redo, stop there and let the computer make one.
-  if (computerMovesAt(target) && target !== moves.length) target += direction;
+  if (computerMovesAt(target) && !(direction > 0 && target === moves.length)) target += direction;
   return target >= 0 && target <= moves.length ? target : null;
+}
+
+function goTo(target) {
+  const type = target < ply ? "takeback" : "redo";
+  ply = target;
+  log(type);
+  refresh();
 }
 
 function step(direction) {
   // Ignored rather than disabled, so the buttons don't flicker on every move.
   if (waitingForComputer()) return;
   const target = stepTarget(direction);
-  if (target === null) return;
-  ply = target;
-  refresh();
+  if (target !== null) goTo(target);
 }
 
 function newGame() {
   moves = [];
   sans = [];
   ply = 0;
-  bookReplies = [];
+  checks = [];
+  told = new Set();
+  overAt = null;
+  line = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   board.orientation(myColor());
   refresh();
+}
+
+function clickNew() {
+  if (ply > 0) log("new");
+  newGame();
+}
+
+// ---- Judging ----
+
+// Ask how good your moves are, and keep asking while Stockfish is working.
+async function updateChecks() {
+  clearTimeout(checkTimer);
+  const asked = moves;
+  if (!asked.length) return;
+  try {
+    const found = await request("/api/checks", { color: myColor(), moves: asked });
+    if (asked !== moves) return;
+    checks = found;
+  } catch (error) {
+    if (asked !== moves) return;
+    problem = describeError(error);
+    draw();
+    return;
+  }
+  draw();
+  clearTimeout(checkTimer);
+  if (checks.some((check) => check?.state === "checking")) {
+    checkTimer = setTimeout(updateChecks, POLL_MS);
+  }
+}
+
+// List the good moves here, and keep asking while Stockfish is working.
+async function showGood() {
+  const mine = version;
+  good = { moves: [], done: false };
+  draw();
+  await log("help");
+  while (mine === version) {
+    try {
+      const answer = await request("/api/good", { moves: moves.slice(0, ply) });
+      if (mine !== version) return;
+      good = answer;
+      problem = answer.error ? `Stockfish failed: ${answer.error}` : problem;
+    } catch (error) {
+      if (mine !== version) return;
+      problem = describeError(error);
+      good = { moves: [], done: true };
+    }
+    draw();
+    if (good.done) return;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
 }
 
 // ---- Drawing ----
 
 function draw() {
-  drawOverlay();
   drawStatus();
+  drawOverlay();
   drawMoves();
   $id("prev").disabled = stepTarget(-1) === null;
   $id("next").disabled = stepTarget(1) === null;
   $id("copy").disabled = !position || ply === 0;
+  $id("good").disabled = !position || !isMine(ply) || Boolean(position.over) || Boolean(good);
+  $id("new").classList.toggle("ready", myMovesPlayed() >= n);
+  $id("n").textContent = n;
+  $id("n-down").disabled = n <= 1;
+  $id("n-up").disabled = n >= maxN;
 }
 
 // Copy the moves on the board as e.g. "1. e4 e5 2. Nf3". Taken-back moves are
@@ -126,44 +240,72 @@ async function copyMoves() {
   setTimeout(() => { button.textContent = "Copy moves"; }, 1000);
 }
 
-function drawStatus() {
-  $id("score").textContent = !score ? "…" : score.score ?? "No score";
-  $id("depth").textContent = score?.depth ? `White's view, depth ${score.depth}`
-    : score?.error ?? (score && !score.score ? "Lichess has no analysis" : "");
+const moveName = (at) =>
+  `${Math.floor(at / 2) + 1}${at % 2 === 0 ? "." : "..."} ${sans[at] ?? moves[at]}`;
 
-  const status = $id("status");
-  status.className = "";
-  if (!position) {
-    status.textContent = "";
-    return;
+function describeLoss(check) {
+  if (check.loss === null) return "";
+  if (check.loss < 0.005) return "as good as the best move";
+  return `${check.at_least ? "at least " : ""}${check.loss.toFixed(2)} behind the best move`;
+}
+
+// The verdict on one of your moves, as text.
+function describeCheck(at) {
+  const check = checks[at];
+  const name = moveName(at);
+  if (check.state === "error" && !check.level) return `Couldn't check ${name}.`;
+  if (check.state === "checking" && !check.level) return `Checking ${name}…`;
+  return `${name}: ${describeLoss(check)}${check.state === "checking" ? " so far" : ""}.`;
+}
+
+function drawStatus() {
+  // Your last move on the board, and how it's going if Stockfish is on it.
+  let last = ply - 1;
+  while (last >= 0 && !isMine(last)) last -= 1;
+  const check = checks[last];
+
+  // Right after your move, Stockfish's latest score is for this position.
+  const live = last === ply - 1 ? check?.score : null;
+  // The best move's score is also the position's.
+  const score = position?.score ?? live ?? good?.moves[0]?.score;
+  $id("score").textContent = !position ? "…" : score ?? "No score";
+  $id("depth").textContent = !position || !score ? ""
+    : `White's view${position.depth ? `, depth ${position.depth}` : ""}`;
+
+  $id("verdict").textContent = check ? describeCheck(last) : "";
+  $id("verdict").className = check?.level ?? "";
+  $id("search").textContent = check?.state !== "checking" ? ""
+    : check.depth ? `Depth ${check.depth}: ${check.score}, ${describeLoss(check)}`
+      : "Waiting for Stockfish";
+  if (check?.level && check.level !== "good") told.add(last);
+
+  const parts = [problem];
+  if (position?.over) parts.push(`Game over: ${position.over}.`);
+  else if (position) parts.push(isMine(ply) ? "Your move." : "Opponent to move.");
+  if (good) {
+    if (!good.done) parts.push(`Looking for good moves${good.depth ? `, depth ${good.depth}` : ""}…`);
+    else if (!good.moves.length) parts.push("No good moves found.");
   }
-  const { verdict, over, turn, correct, options } = position;
-  const parts = [];
-  if (verdict) {
-    status.className = verdict.result === "wrong" ? "wrong" : "correct";
-    const reveal = $id("show-correct").checked;
-    const bookScore = score?.book_score ? ` (${score.book_score})` : "";
-    if (verdict.result === "correct") {
-      parts.push("Correct.");
-    } else {
-      parts.push(verdict.result === "also_good" ? "Also good, but not the book move."
-        : "Not the book move.");
-      const loss = score?.loss; // null or undefined if there's nothing to compare
-      if (loss === 0) parts.push("It scores the same.");
-      else if (loss) parts.push(`It's ${Math.abs(loss).toFixed(2)} ${loss > 0 ? "worse" : "better"}.`);
-      if (reveal) parts.push(`The book move is ${verdict.book.san}${bookScore}.`);
-    }
+  $id("turn").textContent = parts.filter(Boolean).join(" ");
+
+  // Earlier moves that turned out to be bad after you'd played on.
+  const late = [];
+  for (let at = 0; at < last; at += 1) {
+    if (!checks[at]?.level || checks[at].level === "good" || told.has(at)) continue;
+    const row = document.createElement("div");
+    row.className = checks[at].level;
+    const button = document.createElement("button");
+    button.textContent = "Go back";
+    button.onclick = () => { if (!waitingForComputer()) goTo(at); };
+    row.append(`${describeCheck(at)} `, button);
+    late.push([at, row]);
   }
-  if (over) {
-    parts.push(`Game over: ${over}.`);
-  } else {
-    if (!correct && !options.length) {
-      parts.push(verdict?.result === "wrong" ? "Take it back, or play on for either side."
-        : "End of book. You can play on for either side.");
-    }
-    parts.push(turn === myColor() ? "Your move." : "Opponent to move.");
+  // Only redraw when something changed, so that a click isn't lost.
+  const key = late.map(([at, row]) => `${at} ${row.textContent}`).join("|");
+  if ($id("late").dataset.key !== key) {
+    $id("late").dataset.key = key;
+    $id("late").replaceChildren(...late.map(([, row]) => row));
   }
-  status.textContent = parts.filter(Boolean).join(" ");
 }
 
 function drawMoves() {
@@ -173,19 +315,22 @@ function drawMoves() {
     if (i % 2 === 0) list.append(document.createElement("li"));
     const span = document.createElement("span");
     span.textContent = sans[i] ?? uci;
-    span.className = i >= ply ? "undone" : i === ply - 1 ? "current" : "";
+    span.className = i >= ply ? "undone"
+      : `${i === ply - 1 ? "current" : ""} ${checks[i]?.level ?? ""}`;
     list.lastChild.append(span);
   });
 
-  const options = $id("options");
-  options.replaceChildren();
-  if (isRandom()) return;
-  for (const option of position?.options ?? []) {
+  $id("options").replaceChildren(...options.map((option) => {
     const button = document.createElement("button");
-    button.textContent = `${option.san} ${option.score ?? "?"}`;
+    const share = option.share === null ? "" : ` · ${formatShare(option.share)}`;
+    button.textContent = `${option.san} ${option.score ?? "?"}${share}`;
     button.onclick = () => play(option.uci);
-    options.append(button);
-  }
+    return button;
+  }));
+}
+
+function formatShare(share) {
+  return share > 0 && share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
 }
 
 function svg(name, attributes, parent) {
@@ -215,7 +360,6 @@ function drawArrow(uci, kind, label) {
   svg("line", { x1, y1, x2: bx, y2: by }, group);
   const points = [[x2, y2], [bx - dy * 0.2, by + dx * 0.2], [bx + dy * 0.2, by - dx * 0.2]];
   svg("polygon", { points: points.map((p) => p.join(",")).join(" ") }, group);
-  if (!label) return;
   // Just behind the tip, or further back if another label is in the way.
   let back = 0.45;
   let [cx, cy] = [x2 - dx * back, y2 - dy * back];
@@ -230,20 +374,27 @@ function drawArrow(uci, kind, label) {
   badge.addEventListener("click", () => play(uci));
 }
 
+let drawnOverlay = "";
+
 function drawOverlay() {
+  const arrows = [
+    ...options.map((option) => [option, "option"]),
+    ...(good?.moves ?? []).map((move) => [move, "good"]),
+  ];
+  const last = ply > 0 ? moves[ply - 1] : "";
+  // Only redraw when something changed, so that a click isn't lost.
+  const key = JSON.stringify([last, myColor(), arrows]);
+  if (key === drawnOverlay) return;
+  drawnOverlay = key;
   $id("overlay").replaceChildren();
   labels = [];
-  if (ply > 0) {
-    for (const square of [moves[ply - 1].slice(0, 2), moves[ply - 1].slice(2, 4)]) {
+  if (last) {
+    for (const square of [last.slice(0, 2), last.slice(2, 4)]) {
       const [x, y] = centre(square);
       svg("rect", { class: "last", x: x - 0.5, y: y - 0.5, width: 1, height: 1 }, $id("overlay"));
     }
   }
-  if (!position) return;
-  if (position.correct && $id("show-correct").checked) drawArrow(position.correct.uci, "correct");
-  if (!isRandom()) {
-    for (const option of position.options) drawArrow(option.uci, "option", option.score ?? "?");
-  }
+  for (const [move, kind] of arrows) drawArrow(move.uci, kind, move.score ?? "?");
 }
 
 // Line the overlay up with the squares, inside chessboard.js's border.
@@ -257,6 +408,69 @@ function placeOverlay() {
     width: `${element.clientWidth}px`,
     height: `${element.clientHeight}px`,
   });
+}
+
+// ---- Stats and N ----
+
+function setN(value) {
+  n = value;
+  log("n", { n });
+  saveSettings();
+  draw();
+}
+
+function table(headings, rows) {
+  const element = document.createElement("table");
+  const addRow = (cells, tag) => {
+    const row = element.insertRow();
+    for (const cell of cells) {
+      const item = document.createElement(tag);
+      item.textContent = cell;
+      row.append(item);
+    }
+  };
+  addRow(headings, "th");
+  rows.forEach((cells) => addRow(cells, "td"));
+  return element;
+}
+
+function text(tag, content, className = "") {
+  const element = document.createElement(tag);
+  element.textContent = content;
+  element.className = className;
+  return element;
+}
+
+async function loadStats() {
+  const body = $id("stats-body");
+  let stats;
+  try {
+    await logged;
+    stats = await request(`/api/stats?color=${$id("stats-color").value}`);
+  } catch (error) {
+    body.replaceChildren(text("p", describeError(error), "bad"));
+    return;
+  }
+  const pawns = (value) => (value === null ? "–" : value.toFixed(2));
+  const counts = (row) => [pawns(row.loss), row.tries, row.bad, row.big, row.helped];
+  const headings = ["Average loss", "Tries", "Red", "Over 1.00", "Looked first"];
+  const waiting = stats.waiting ? ` ${stats.waiting} moves haven't been checked yet.` : "";
+  body.replaceChildren(
+    text("p", `${stats.lines} lines played.${waiting}`),
+    text("p", "Losses are in pawns behind the best move, so lower is better. Only your first try "
+      + "in each position counts, once per line.", "note"),
+    text("h3", "By move number"),
+    table(["Your move", "Total so far", "Typical player", ...headings],
+      stats.numbers.map((row) => [row.number, pawns(row.total), pawns(row.typical), ...counts(row)])),
+    text("p", "From your latest tries at each move number. \"Total so far\" adds up the average "
+      + "losses up to that move. The typical player is rated 1400-1799.", "note"),
+    text("h3", "By situation"),
+    table(["", ...headings], stats.groups.map((row) => [row.name, ...counts(row)])),
+    text("h3", "Positions that cost you most"),
+    stats.costly.length
+      ? table(["Position", ...headings], stats.costly.map((row) => [row.moves, ...counts(row)]))
+      : text("p", "None yet."),
+  );
 }
 
 // ---- Board input ----
@@ -273,11 +487,12 @@ function onDrop(from, to) {
 }
 
 async function start() {
-  const config = await (await fetch("/api/config")).json();
-  colorInput(config.color).checked = true;
-  $id("choose").checked = config.opponent === "choose";
-  $id("show-correct").checked = config.show_correct_move;
-  replyDelay = config.reply_delay_ms;
+  const settings = await request("/api/settings");
+  colorInput(settings.color).checked = true;
+  $id("choose").checked = settings.choose;
+  n = settings.n;
+  maxN = settings.max_n;
+  replyDelay = settings.reply_delay_ms;
 
   board = Chessboard("board", {
     draggable: true,
@@ -293,16 +508,22 @@ async function start() {
 
   $id("prev").onclick = () => step(-1);
   $id("next").onclick = () => step(1);
-  $id("new").onclick = newGame;
+  $id("new").onclick = clickNew;
   $id("copy").onclick = copyMoves;
-  colorInput("white").onchange = newGame;
-  colorInput("black").onchange = newGame;
-  $id("show-correct").onchange = draw;
-  // Switching to random on the opponent's turn should get a reply.
-  $id("choose").onchange = refresh;
+  $id("good").onclick = showGood;
+  $id("n-down").onclick = () => setN(n - 1);
+  $id("n-up").onclick = () => setN(n + 1);
+  for (const color of ["white", "black"]) {
+    colorInput(color).onchange = () => { saveSettings(); newGame(); };
+  }
+  // Switching this off on the opponent's turn should get a reply.
+  $id("choose").onchange = () => { saveSettings(); refresh(); };
+  $id("stats").onclick = () => { $id("stats-window").showModal(); loadStats(); };
+  $id("stats-color").onchange = loadStats;
+  $id("stats-close").onclick = () => $id("stats-window").close();
   document.addEventListener("keydown", (event) => {
     const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!direction) return;
+    if (!direction || document.querySelector("dialog[open]")) return;
     event.preventDefault(); // or it would also switch a focused White/Black button
     step(direction);
   });

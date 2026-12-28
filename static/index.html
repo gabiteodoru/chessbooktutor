@@ -16,15 +16,29 @@
 
     <section id="panel">
       <div id="score-line"><span id="score"></span> <span id="depth"></span></div>
-      <p id="status" aria-live="polite"></p>
+      <div id="status">
+        <p id="verdict" aria-live="polite"></p>
+        <p id="search"></p>
+        <p id="turn"></p>
+      </div>
 
       <div class="row">
         <button id="prev" title="Left arrow key">◀ Take back</button>
         <button id="next" title="Right arrow key">Redo ▶</button>
         <button id="new">New game</button>
       </div>
+      <div class="row">
+        <button id="good">Show good moves</button>
+        <button id="stats">Stats</button>
+      </div>
 
-      <label><input type="checkbox" id="show-correct"> Show correct move</label>
+      <div class="row" id="n-row">
+        Practise my first
+        <button id="n-down" aria-label="Fewer moves">◀</button>
+        <output id="n"></output>
+        <button id="n-up" aria-label="More moves">▶</button>
+        moves
+      </div>
       <label><input type="checkbox" id="choose"> Choose opponent move</label>
       <div class="row" role="radiogroup" aria-label="Play as">
         Play as
@@ -32,11 +46,25 @@
         <label><input type="radio" name="color" value="black"> Black</label>
       </div>
 
+      <div id="late" aria-live="polite"></div>
       <div id="options"></div>
       <ol id="moves"></ol>
       <div class="row"><button id="copy" title="Copy the moves on the board">Copy moves</button></div>
     </section>
   </main>
+
+  <dialog id="stats-window" aria-labelledby="stats-title">
+    <div class="row spread">
+      <h2 id="stats-title">Stats</h2>
+      <select id="stats-color" aria-label="Color">
+        <option value="">Both colors</option>
+        <option value="white">White</option>
+        <option value="black">Black</option>
+      </select>
+      <button id="stats-close">Close</button>
+    </div>
+    <div id="stats-body"></div>
+  </dialog>
 
   <script src="/static/jquery-3.4.1.min.js"></script>
   <script src="/static/chessboard-1.0.0.min.js"></script>

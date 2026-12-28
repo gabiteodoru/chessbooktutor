@@ -1,41 +1,355 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["chess", "flask", "requests", "python-dotenv", "pytest", "playwright"]
+# dependencies = ["chess", "flask", "numpy", "requests", "python-dotenv", "pytest", "playwright"]
 # ///
-"""Browser tests for the drill app.
+"""Tests for the drill app, most of them in a browser.
 
 Run with: uv run tests/test_drill.py
 First time only: uv run --with playwright playwright install chromium-headless-shell
 
-Lichess is faked and the cache is a temporary file, so these never use the
-network or change your data. They do use the real white.csv and black.csv.
+Scores, popularity, Lichess and Stockfish are faked, and files are temporary, so
+these never use the network or change your data.
 """
 
+import json
+import random
 import sys
 import threading
+import time
+import tomllib
 from pathlib import Path
 
+import chess
 import pytest
 from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import drill
-import lichess_api
+from history import History, first_tries, statistics
+from judging import Judge, LiveCache, score_text
+from opponent import Explorer, Opponent
+from position_index import HERE
+from stockfish import Stockfish
 
 WAIT_MS = 2000  # upper limit; waits end as soon as the page is ready
+TYPICAL = {"white": [0.1, 0.2], "black": [], "both": [0.1, 0.3]}
+
+
+def after(*moves):
+    board = chess.Board()
+    for uci in moves:
+        board.push_uci(uci)
+    return board
+
+
+def as_moves(scores):
+    return {chess.Move.from_uci(uci): value for uci, value in scores.items()}
+
+
+class FakeScores:
+    def __init__(self):
+        self.saved = {}
+
+    def add(self, line, depth, scores):
+        board = after(*line.split())
+        self.saved.setdefault(board.epd(), []).append((depth, as_moves(scores)))
+
+    def analyses(self, board):
+        return self.saved.get(board.epd(), [])
+
+
+class FakePopularity:
+    def __init__(self):
+        self.saved = {}
+
+    def add(self, line, moves):
+        self.saved[after(*line.split()).epd()] = as_moves(moves)
+
+    def moves(self, board, bands):
+        return self.saved.get(board.epd(), {})
+
+
+class FakeStockfish:
+    """Searches wait until a test finishes them."""
+
+    def __init__(self):
+        self.searches = []
+        self.quick = {}
+
+    def submit(self, search, on_done):
+        self.searches.append((search, on_done))
+
+    def progress(self, **progress):
+        self.searches[-1][0].progress = progress
+
+    def finish(self, error=None, **progress):
+        search, on_done = self.searches.pop()
+        search.progress, search.error = progress or None, error
+        on_done(search)
+        search.done = True
+
+    def pick(self, board, lines):
+        if not self.quick:
+            raise OSError("no Stockfish")
+        return as_moves(self.quick)
 
 
 class FakeResponse:
-    def __init__(self, status, cp=0):
-        self.status_code, self.cp, self.text = status, cp, ""
+    def __init__(self, status=200, moves=()):
+        self.status_code = status
+        self.moves = [{"uci": uci, "white": count, "draws": 0, "black": 0} for uci, count in moves]
 
     def raise_for_status(self):
-        pass
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
 
     def json(self):
-        return {"depth": 30, "pvs": [{"moves": "a2a3", "cp": self.cp}]}
+        return {"moves": self.moves}
 
+
+class FakeSession:
+    def __init__(self):
+        self.response, self.calls, self.delay = FakeResponse(429), 0, 0
+
+    def get(self, *args, **kwargs):
+        self.calls += 1
+        time.sleep(self.delay)
+        return self.response
+
+
+class World:
+    """The whole app, with fakes for everything outside it."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.config = tomllib.loads((HERE / "drill_config.toml").read_text())
+        self.config["opponent"]["explorer_seconds"] = 0.1
+        self.scores, self.popularity = FakeScores(), FakePopularity()
+        self.stockfish, self.session = FakeStockfish(), FakeSession()
+        self.build()
+
+    def build(self):
+        self.history = History(self.folder / "history.jsonl")
+        self.live = LiveCache(self.folder / "live_cache.jsonl")
+        self.judge = Judge(self.config, self.scores, self.live, self.history, self.stockfish)
+        self.explorer = Explorer(self.config, self.live)
+        self.explorer.session, self.explorer.builder_cache = self.session, {}
+        self.opponent = Opponent(
+            self.config, self.judge, self.popularity, self.explorer, self.stockfish)
+        self.app = drill.create_app(self.config, self.judge, self.opponent, self.history,
+                                    TYPICAL, self.folder / "settings.json")
+
+    def events(self, kind):
+        return [e for e in self.history.snapshot() if e["type"] == kind]
+
+
+@pytest.fixture
+def world(tmp_path):
+    random.seed(1)
+    world = World(tmp_path)
+    # 1. e4 e5 is the only line with a reply; f3 is bad and h4 isn't listed.
+    world.scores.add("", 40, {"e2e4": 20, "d2d4": 18, "g1f3": 15, "b1c3": -5, "f2f3": -60})
+    world.scores.add("e2e4", 40, {"e7e5": 20, "c7c5": 30, "a7a6": 80})
+    world.scores.add("e2e4 e7e5", 40, {"g1f3": 20, "b1c3": 10, "d1h5": -30})
+    world.popularity.add("e2e4", {"e7e5": 200})
+    world.config["opponent"]["popular_share"] = 1
+    return world
+
+
+# ---- Judging ----
+
+def verdict(world, line, uci):
+    board = after(*line.split())
+    return world.judge.verdict(board, chess.Move.from_uci(uci))
+
+
+@pytest.mark.parametrize("uci, level, loss", [
+    ("e2e4", "good", 0), ("b1c3", "good", 0.25), ("f2f3", "bad", 0.8)])
+def test_saved_scores_settle_it(world, uci, level, loss):
+    found = verdict(world, "", uci)
+    assert (found["state"], found["level"], found["loss"]) == ("done", level, loss)
+    assert not world.stockfish.searches
+
+
+def test_loss_is_from_the_movers_side(world):
+    assert verdict(world, "e2e4", "a7a6")["loss"] == 0.6
+
+
+def test_unlisted_move_is_bad_at_once_and_stockfish_finds_how_bad(world):
+    found = verdict(world, "", "h2h4")
+    assert (found["state"], found["level"], found["at_least"]) == ("checking", "bad", True)
+    world.stockfish.finish(depth=20, best=chess.Move.from_uci("e2e4"), best_score=20,
+                           score=-150, loss=170, bad=True)
+    found = verdict(world, "", "h2h4")
+    assert (found["state"], found["level"], found["loss"]) == ("done", "bad", 1.7)
+
+
+@pytest.mark.parametrize("loss, level", [(30, "good"), (31, "bad")])
+def test_stockfish_settles_the_rest_and_it_is_kept(world, loss, level):
+    assert verdict(world, "a2a3", "a7a5")["state"] == "checking"
+    assert verdict(world, "a2a3", "a7a5")["state"] == "checking"
+    assert len(world.stockfish.searches) == 1
+    world.stockfish.finish(depth=20, best=chess.Move.from_uci("e7e5"), best_score=0,
+                           score=loss, loss=loss, bad=False)
+    world.build()  # as after a restart
+    found = verdict(world, "a2a3", "a7a5")
+    assert (found["state"], found["level"]) == ("done", level)
+    # A good move joins the opponent's pool.
+    pool = [m.uci() for m in world.judge.good_moves(after("a2a3"))]
+    assert ("a7a5" in pool) == (loss <= 30)
+
+
+@pytest.mark.parametrize("score, state", [(10, "done"), (35, "checking"), (60, "done")])
+def test_close_call_between_two_analyses_goes_to_stockfish(world, score, state):
+    world.scores.add("a2a3", 40, {"e7e5": 0})
+    world.scores.add("a2a3 a7a5", 40, {"e2e4": score})
+    assert verdict(world, "a2a3", "a7a5")["state"] == state
+
+
+def test_shallow_scores_are_not_trusted(world):
+    world.scores.add("a2a3", 12, {"e7e5": 0, "a7a5": 90})
+    assert verdict(world, "a2a3", "a7a5")["level"] is None
+
+
+def test_mates():
+    assert [score_text(s) for s in (31997, -31998, 25, None)] == ["#3", "#-2", "+0.25", None]
+
+
+# ---- The opponent ----
+
+def test_popular_and_good_moves(world):
+    world.popularity.add("e2e4", {"b8c6": 200})
+    board = after("e2e4")
+    assert world.opponent.pick(board) == (chess.Move.from_uci("b8c6"), "popular")
+    world.config["opponent"]["popular_share"] = 0
+    picks = {world.opponent.pick(board) for _ in range(50)}
+    assert picks == {(chess.Move.from_uci(uci), "good") for uci in ("e7e5", "c7c5")}
+
+
+def test_explorer_is_asked_once_when_games_are_few(world):
+    world.popularity.add("e2e4", {"b8c6": 30})
+    world.session.response = FakeResponse(moves=[("g8f6", 500)])
+    for _ in range(3):
+        assert world.opponent.pick(after("e2e4")) == (chess.Move.from_uci("g8f6"), "popular")
+        world.build()  # the answer is on disk
+    assert world.session.calls == 1
+
+
+def test_without_the_explorer(world):
+    board = after("e2e4")
+    world.popularity.add("e2e4", {"b8c6": 30})  # enough to use
+    assert world.opponent.pick(board)[1] == "popular"
+    world.popularity.add("e2e4", {"b8c6": 5})  # too few, so good moves
+    assert world.opponent.pick(board)[1] == "good"
+    assert world.session.calls == 1  # no more requests for a while after a 429
+
+
+def test_slow_explorer_is_not_waited_for_but_is_saved(world):
+    world.popularity.add("e2e4", {})
+    world.session.response, world.session.delay = FakeResponse(moves=[("g8f6", 500)]), 0.3
+    assert world.opponent.pick(after("e2e4"))[1] == "good"
+    time.sleep(0.4)
+    assert world.opponent.pick(after("e2e4"))[1] == "popular"
+    assert world.session.calls == 1
+
+
+def test_stockfish_picks_when_nothing_is_saved(world):
+    world.stockfish.quick = {"g8f6": 10, "a7a6": 90}
+    assert world.opponent.pick(after("a2a3")) == (chess.Move.from_uci("g8f6"), "stockfish")
+
+
+# ---- Statistics ----
+
+def play(world, line, moves, by=None, color="white"):
+    """Log a line. `by` gives how some of the opponent's moves were chosen."""
+    board = chess.Board()
+    for i, uci in enumerate(moves.split()):
+        mine = (i % 2 == 0) == (color == "white")
+        position = board.epd()
+        board.push_uci(uci)
+        world.history.add(
+            "move", line=line, color=color, moves=" ".join(m.uci() for m in board.move_stack),
+            move=uci, position=position, by="me" if mine else (by or {}).get(i, "popular"))
+
+
+def stats(world, **options):
+    for position, uci in world.history.unjudged():
+        world.judge.verdict(chess.Board(f"{position} 0 1"), chess.Move.from_uci(uci))
+    config = world.config
+    return statistics(
+        world.history, config["judging"]["good"], config["stats"], TYPICAL, **options)
+
+
+def test_only_the_first_try_counts(world):
+    play(world, "a", "f2f3")
+    play(world, "a", "e2e4 e7e5 g1f3")  # took it back and tried again
+    play(world, "b", "e2e4 e7e5 g1f3")
+    first, second = stats(world)["numbers"]
+    assert (first["tries"], first["bad"], first["loss"]) == (2, 1, 0.4)
+    assert (second["tries"], second["bad"], second["loss"]) == (2, 0, 0)
+    assert first["total"] == second["total"] == 0.4
+    assert (first["typical"], second["typical"]) == (0.1, 0.4)
+
+
+def test_looking_first_is_a_miss_but_looking_after_is_not(world):
+    start = {"color": "white", "moves": "", "position": chess.Board().epd()}
+    world.history.add("help", line="a", **start)
+    play(world, "a", "e2e4")
+    play(world, "b", "e2e4")
+    world.history.add("help", line="b", **start)
+    row = stats(world)["numbers"][0]
+    assert (row["helped"], row["bad"], row["loss"]) == (1, 0, 0.5)  # 1 pawn and 0
+
+
+def test_blunders_are_capped_but_counted(world):
+    play(world, "a", "g2g4")
+    play(world, "b", "e2e4")
+    world.history.add_verdict({"position": chess.Board().epd(), "move": "g2g4", "loss": 900,
+                               "at_least": False, "depth": 20, "source": "test"})
+    row = stats(world)["numbers"][0]
+    assert (row["loss"], row["big"]) == (1, 1)
+
+
+def test_only_the_latest_tries_count_by_move_number(world):
+    play(world, "old", "f2f3")
+    for i in range(50):
+        play(world, f"a{i}", "e2e4")
+    assert stats(world)["numbers"][0]["loss"] == 0
+
+
+def test_moves_after_a_chosen_one_are_separate(world):
+    play(world, "a", "e2e4 e7e5 g1f3", by={1: "chosen"})
+    found = stats(world)
+    assert [row["tries"] for row in found["numbers"]] == [1]
+    assert {g["name"]: g["tries"] for g in found["groups"]}["After moves you chose"] == 1
+
+
+def test_groups_and_costly_positions(world):
+    play(world, "a", "e2e4 e7e5 d1h5", by={1: "good"})
+    play(world, "b", "e2e4 e7e5 g1f3")
+    found = stats(world)
+    groups = {g["name"]: (g["loss"], g["tries"]) for g in found["groups"]}
+    assert groups["After good moves"] == (0.5, 1)
+    assert groups["After popular moves"] == (0, 1)
+    assert groups["Positions new to you"] == (0.25, 2)
+    assert groups["Positions seen before"] == (0, 2)
+    assert [(c["moves"], c["loss"], c["tries"]) for c in found["costly"]] == [
+        ("1. e4 e5", 0.25, 2)]
+    assert stats(world, color="black")["numbers"] == []
+
+
+def test_replaying_a_taken_back_move_keeps_what_followed(world):
+    play(world, "a", "e2e4 e7e5", by={1: "chosen"})
+    play(world, "a", "e2e4")
+    world.history.add("redo", line="a", color="white", moves="e2e4 e7e5")
+    board = after("e2e4", "e7e5")
+    world.history.add("move", line="a", color="white", moves="e2e4 e7e5 g1f3", move="g1f3",
+                      position=board.epd(), by="me")
+    assert first_tries(world.history.snapshot())[-1]["steered"]
+
+
+# ---- In the browser ----
 
 @pytest.fixture(scope="session")
 def browser():
@@ -45,36 +359,13 @@ def browser():
         browser.close()
 
 
-@pytest.fixture
-def lichess(monkeypatch, tmp_path):
-    """Fake Lichess: set .response to choose what it answers."""
-    class Fake:
-        response = FakeResponse(200, cp=-50)
-        calls = 0
-
-        def get(self, *args, **kwargs):
-            self.calls += 1
-            return self.response
-
-    fake = Fake()
-    fake.cache_file = tmp_path / "cache.jsonl"
-    monkeypatch.setattr(lichess_api, "CACHE", fake.cache_file)
-    monkeypatch.setattr(drill.lichess, "session", fake)
-    monkeypatch.setattr(drill.lichess, "cache", {})
-    monkeypatch.setitem(drill.CONFIG, "reply_delay_ms", 0)
-    monkeypatch.setitem(drill.CONFIG, "color", "white")
-    monkeypatch.setitem(drill.CONFIG, "opponent", "choose")
-    monkeypatch.setitem(drill.CONFIG, "show_correct_move", False)
-    return fake
-
-
 class Page:
     def __init__(self, page):
         self.page = page
 
     def settle(self, ply):
-        self.page.wait_for_function(
-            "n => ply === n && position !== null && score !== null", arg=ply)
+        self.page.wait_for_function("n => ply === n && position !== null", arg=ply)
+        self.page.evaluate("logged")  # waits until the history is saved
 
     def drag(self, start, end):
         points = []
@@ -87,22 +378,25 @@ class Page:
         self.page.mouse.up()
 
     def play(self, *moves):
+        """Play moves for both sides, with "Choose opponent move" on."""
         for uci in moves:
             ply = self.page.evaluate("ply")
             self.drag(uci[:2], uci[2:])
             self.settle(ply + 1)
 
-    def text(self, selector):
-        return self.page.inner_text(selector)
+    def wait_text(self, selector, text):
+        self.page.wait_for_function(
+            "([s, t]) => document.querySelector(s).textContent.includes(t)", arg=[selector, text])
 
     def moves(self):
         return self.page.evaluate("moves.slice(0, ply)")
 
 
 @pytest.fixture
-def ui(browser, lichess):
-    server = make_server("127.0.0.1", 0, drill.app, threaded=True)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+def ui(browser, world):
+    server = make_server("127.0.0.1", 0, world.app, threaded=True)
+    # Check often whether to stop, so that shutdown() is quick.
+    threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
     page = browser.new_page()
     page.set_default_timeout(WAIT_MS)
     errors = []
@@ -116,117 +410,179 @@ def ui(browser, lichess):
     assert errors == []
 
 
+@pytest.fixture
+def choosing(ui):
+    ui.page.check("#choose")
+    ui.settle(0)
+    return ui
+
+
 def test_illegal_move_is_rejected(ui):
     ui.drag("e2", "e5")
     assert ui.moves() == []
 
 
-def test_wrong_move_is_scored_and_saved(ui, lichess):
-    ui.play("e2e4")
-    ui.play("e7e5")
-    lichess.response = FakeResponse(200, cp=-80)
-    ui.play("d1h5")
-    assert ui.text("#score") == "-0.80"
-    assert "Not the book move." in ui.text("#status")
-    assert "Nf3" not in ui.text("#status")  # hidden unless asked for
-    saved = lichess.cache_file.read_text()
-    assert "4p2Q" in saved
-    calls = lichess.calls
-    ui.page.click("#prev")
+def test_opponent_replies_and_it_is_logged(ui, world):
+    ui.drag("e2", "e4")
     ui.settle(2)
-    ui.page.click("#next")
-    ui.settle(3)
-    assert lichess.calls == calls  # came from the cache
-
-
-@pytest.mark.parametrize("cp, expected", [
-    (30, "It's 0.10 worse."), (20, "It scores the same."), (15, "It's 0.05 better.")])
-@pytest.mark.parametrize("reply, verdict", [
-    ("e7e6", "Also good, but not the book move."), ("a7a6", "Not the book move.")])
-def test_difference_from_book_move_as_black(ui, lichess, reply, verdict, cp, expected):
-    after_e5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -"
-    drill.lichess.cache[lichess_api.cache_key("eval", {"multiPv": 1}, after_e5)] = (
-        FakeResponse(200, cp=20).json())
-    ui.page.check("input[value=black]")
+    assert ui.moves() == ["e2e4", "e7e5"]
+    ui.wait_text("#verdict", "1. e4: as good as the best move.")
+    ui.wait_text("#score", "+0.20")
+    ui.page.click("#prev")  # undoes the reply and your move
     ui.settle(0)
-    ui.play("e2e4")
-    lichess.response = FakeResponse(200, cp=cp)
-    ui.play(reply)
-    assert f"{verdict} {expected}" in ui.text("#status")
+    ui.page.click("#next")
+    ui.settle(2)
+    assert [(e["move"], e["by"]) for e in world.events("move")] == [
+        ("e2e4", "me"), ("e7e5", "popular")]
+    assert world.events("takeback")[0]["moves"] == ""
+    assert world.events("redo")[0]["moves"] == "e2e4 e7e5"
 
 
-def test_missing_score(ui, lichess):
-    lichess.response = FakeResponse(404)
-    ui.play("h2h4")
-    assert ui.text("#score") == "No score"
+def test_opponent_plays_on_after_a_bad_move(ui, world):
+    world.popularity.add("f2f3", {"e7e5": 200})
+    ui.drag("f2", "f3")
+    ui.settle(2)
+    ui.wait_text("#verdict", "1. f3: 0.80 behind the best move.")
+    assert ui.page.locator("#verdict.bad").count() == 1  # red
 
 
-def test_rate_limit_is_reported_without_waiting(ui, lichess):
-    lichess.response = FakeResponse(429)
-    ui.play("h2h4")
-    assert "Rate limited" in ui.text("#depth")
+def test_live_progress_then_late_verdict(ui, world):
+    world.popularity.add("e2e4", {"c7c6": 200})
+    world.popularity.add("e2e4 c7c6 a2a3", {"d7d5": 200})
+    world.popularity.add("e2e4 c7c6 a2a3 d7d5 e4d5", {"c6d5": 200})
+    best = chess.Move.from_uci("d2d4")
+    ui.drag("e2", "e4")
+    ui.settle(2)
+    ui.drag("a2", "a3")
+    ui.settle(4)
+    ui.wait_text("#verdict", "Checking 2. a3")
+    world.stockfish.progress(depth=9, best=best, best_score=30, score=5, loss=25, bad=False)
+    ui.wait_text("#search", "Depth 9: +0.05, 0.25 behind the best move")
+    world.scores.add("e2e4 c7c6 a2a3 d7d5", 40, {"e4d5": 0})
+    ui.drag("e4", "d5")  # play on before it's finished
+    ui.settle(6)
+    ui.wait_text("#verdict", "3. exd5: as good as the best move.")
+    world.stockfish.finish(depth=20, best=best, best_score=30, score=-90, loss=120, bad=True)
+    ui.wait_text("#late", "2. a3: 1.20 behind the best move.")
+    ui.page.click("#late button")
+    ui.settle(2)
+    assert ui.moves() == ["e2e4", "c7c6"]
 
 
-def test_correct_move_arrow(ui):
-    arrow = ui.page.locator("#overlay .arrow.correct")
-    assert arrow.count() == 0
-    ui.page.check("#show-correct")
-    assert arrow.count() == 1
-    line = arrow.locator("line")
-    assert [line.get_attribute(a) for a in ("x1", "y1", "x2")] == ["4.5", "6.5", "4.5"]
+def test_bad_move_is_flagged_early_and_not_repeated(choosing, world):
+    choosing.play("e2e4", "c7c6", "a2a3")
+    best = chess.Move.from_uci("d2d4")
+    world.stockfish.progress(depth=12, best=best, best_score=30, score=-100, loss=130, bad=True)
+    choosing.wait_text("#verdict", "2. a3: 1.30 behind the best move so far.")
+    assert choosing.page.locator("#verdict.bad").count() == 1
+    choosing.play("d7d5", "e4d5")
+    choosing.wait_text("#verdict", "Checking 3. exd5")
+    assert choosing.page.locator("#late button").count() == 0
+
+
+def test_stockfish_failure_is_reported(choosing, world):
+    choosing.play("e2e4", "a7a6", "d2d4")
+    world.stockfish.finish(error="crashed")
+    choosing.wait_text("#verdict", "Couldn't check 2. d4.")
+
+
+def test_opponent_without_moves_reports_it_and_lets_you_move(ui):
+    ui.drag("a2", "a3")
+    ui.wait_text("#turn", "Stockfish isn't working")
+    ui.play("e7e5")
+    assert ui.moves() == ["a2a3", "e7e5"]
+
+
+def test_show_good_moves(ui, world):
+    ui.page.click("#good")
+    ui.page.wait_for_function("good?.done")
+    texts = ui.page.locator("#overlay .label.good text").all_text_contents()
+    assert texts == ["+0.20", "+0.18", "+0.15", "-0.05"]
+    assert len(world.events("help")) == 1
+    line = ui.page.locator("#overlay .arrow.good line").first
+    assert line.get_attribute("y1") == "6.5"
     # The overlay has to sit exactly on the squares.
     square = ui.page.locator("#board .square-a8").bounding_box()
     overlay = ui.page.locator("#overlay").bounding_box()
     assert abs(square["x"] - overlay["x"]) < 1 and abs(square["y"] - overlay["y"]) < 1
     assert abs(square["width"] * 8 - overlay["width"]) < 1
-
-
-def test_choose_opponent_move_from_arrows(ui):
-    # Save a score for one reply only. It should come first; the rest show "?".
-    after_e5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -"
-    drill.lichess.cache[lichess_api.cache_key("eval", {"multiPv": 1}, after_e5)] = (
-        FakeResponse(200, cp=22).json())
-    ui.play("e2e4")
-    labels = ui.page.locator("#overlay .label")
-    assert labels.count() == len(drill.books["white"].theirs[
-        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -"])
-    texts = labels.locator("text").all_text_contents()
-    assert texts[0] == "+0.22" and set(texts[1:]) == {"?"}
-    assert ui.text("#options button >> nth=0") == "e5 +0.22"
-    labels.first.click()
-    ui.settle(2)
-    assert ui.moves() == ["e2e4", "e7e5"]
-
-
-def test_random_opponent_and_takeback(ui):
-    ui.page.uncheck("#choose")
-    ui.settle(0)
     ui.drag("e2", "e4")
     ui.settle(2)
-    played = ui.moves()
-    options = drill.books["white"].theirs[
-        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -"]
-    assert played[1] in [move.uci() for move in options]
-    ui.page.click("#prev")  # undoes the reply and your move
-    ui.settle(0)
-    ui.page.click("#next")
+    assert ui.page.locator("#overlay .label").count() == 0
+
+
+def test_show_good_moves_with_stockfish(ui, world):
+    ui.page.check("#choose")
+    ui.play("e2e4", "a7a6")
+    ui.page.click("#good")
+    ui.wait_text("#turn", "Looking for good moves")
+    ui.page.wait_for_timeout(200)
+    world.stockfish.finish(depth=20, scores=as_moves({"d2d4": 60, "g1f3": 50, "a2a3": 10}))
+    ui.page.wait_for_function("good?.done")
+    assert ui.page.locator("#overlay .label.good").count() == 2
+
+
+def test_choose_opponent_move(choosing, world):
+    world.popularity.add("e2e4", {"e7e5": 150, "b8c6": 50})
+    choosing.play("e2e4")
+    choosing.page.wait_for_function("options.length > 0")
+    texts = choosing.page.locator("#options button").all_text_contents()
+    assert texts == ["e5 +0.20 · 75%", "c5 +0.30 · 0%", "Nc6 ? · 25%"]
+    choosing.page.locator("#overlay .label").first.click()
+    choosing.settle(2)
+    assert choosing.moves() == ["e2e4", "e7e5"]
+    assert world.events("move")[-1]["by"] == "chosen"
+
+
+def test_new_game_turns_green_at_n_and_settings_are_kept(ui, world):
+    ready = ui.page.locator("#new.ready")
+    for _ in range(3):
+        ui.page.click("#n-down")
+    assert ui.page.is_disabled("#n-down")
+    assert ready.count() == 0
+    ui.drag("e2", "e4")
     ui.settle(2)
-    assert ui.moves() == played
-
-
-def test_takeback_outside_the_book_goes_one_move(ui):
-    ui.page.uncheck("#choose")
+    assert ready.count() == 1
+    ui.page.click("#new")
     ui.settle(0)
-    ui.play("h2h4", "e7e5")  # not the book move, so you move for both sides
+    assert ready.count() == 0
+    ui.page.check("input[value=black]")
+    ui.page.check("#choose")
+    ui.page.wait_for_load_state("networkidle")
+    assert json.loads((world.folder / "settings.json").read_text()) == {
+        "color": "black", "choose": True, "n": 1}
+    ui.page.reload()
+    ui.settle(0)
+    assert ui.page.text_content("#n") == "1"
+    assert ui.page.is_checked("#choose") and ui.page.is_checked("input[value=black]")
+
+
+def test_stats_window(ui, world):
+    play(world, "a", "e2e4 e7e5 b1c3")
+    play(world, "b", "f2f3")
+    stats(world)  # judges them
+    ui.page.click("#stats")
+    ui.wait_text("#stats-body", "2 lines played")
+    rows = ui.page.locator("#stats-body table").first.locator("tr")
+    assert rows.nth(1).locator("td").all_text_contents() == [
+        "1", "0.40", "0.10", "0.40", "2", "1", "0", "0"]
+    assert rows.nth(2).locator("td").all_text_contents() == [
+        "2", "0.50", "0.40", "0.10", "1", "0", "0", "0"]
+    ui.page.click("#stats-close")
+    ui.page.click("#stats")  # opens again
+    ui.page.select_option("#stats-color", "black")
+    ui.wait_text("#stats-body", "0 lines played")
+
+
+def test_takeback_goes_one_move_when_choosing(choosing):
+    choosing.play("h2h4", "e7e5")
     for button, ply in [("#prev", 1), ("#prev", 0), ("#next", 1), ("#next", 2)]:
-        ui.page.click(button)
-        ui.settle(ply)
-    assert ui.moves() == ["h2h4", "e7e5"]
+        choosing.page.click(button)
+        choosing.settle(ply)
+    assert choosing.moves() == ["h2h4", "e7e5"]
 
 
 def test_input_is_ignored_until_the_computer_replies(ui):
-    ui.page.uncheck("#choose")
-    ui.settle(0)
     ui.page.evaluate("replyDelay = 300")
     ui.drag("e2", "e4")
     ui.page.wait_for_function("ply === 1 && position !== null")
@@ -237,34 +593,35 @@ def test_input_is_ignored_until_the_computer_replies(ui):
     ui.settle(2)
 
 
-def test_redo_without_a_reply_lets_the_computer_move(ui):
-    ui.play("e2e4")
-    ui.page.click("#prev")
-    ui.settle(0)
-    ui.page.uncheck("#choose")
-    ui.settle(0)
-    ui.page.click("#next")
-    ui.settle(2)
+def test_redo_without_a_reply_lets_the_computer_move(choosing):
+    choosing.play("e2e4")
+    choosing.page.click("#prev")
+    choosing.settle(0)
+    choosing.page.uncheck("#choose")
+    choosing.settle(0)
+    choosing.page.click("#next")
+    choosing.settle(2)
 
 
-def test_random_opponent_opens_when_you_play_black(ui):
-    ui.page.uncheck("#choose")
+def test_opponent_opens_when_you_play_black(ui, world):
+    world.popularity.add("", {"e2e4": 200})
     ui.page.check("input[value=black]")
     ui.settle(1)
     assert ui.page.is_disabled("#prev")
 
 
-def test_arrow_keys_step_even_after_clicking_a_color(ui):
-    ui.play("e2e4")
-    ui.page.click("input[value=white]")  # already selected, but now has focus
-    ui.page.keyboard.press("ArrowLeft")
-    ui.settle(0)
-    assert ui.page.is_checked("input[value=white]")
-    ui.page.keyboard.press("ArrowRight")
-    ui.settle(1)
+def test_arrow_keys_step_even_after_clicking_a_color(choosing):
+    choosing.play("e2e4")
+    choosing.page.click("input[value=white]")  # already selected, but now has focus
+    choosing.page.keyboard.press("ArrowLeft")
+    choosing.settle(0)
+    assert choosing.page.is_checked("input[value=white]")
+    choosing.page.keyboard.press("ArrowRight")
+    choosing.settle(1)
 
 
-def test_copy_moves(ui):
+def test_copy_moves(choosing):
+    ui = choosing
     assert ui.page.is_disabled("#copy")
     ui.page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     ui.play("e2e4", "e7e5", "g1f3", "g8f6", "f3e5")
@@ -274,13 +631,43 @@ def test_copy_moves(ui):
     assert ui.page.evaluate(read) == "1. e4 e5 2. Nf3 Nf6 3. Nxe5"
     ui.page.click("#prev")  # taken-back moves aren't copied
     ui.settle(4)
-    ui.page.click("#copy")
-    ui.page.wait_for_function(f"async () => await {read} === '1. e4 e5 2. Nf3 Nf6'")
+    ui.page.evaluate("copyMoves()")  # like a click, but waits until it's done
+    assert ui.page.evaluate(read) == "1. e4 e5 2. Nf3 Nf6"
 
 
-def test_castling_moves_the_rook(ui):
-    ui.play("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "e1g1")
-    ui.page.wait_for_function("board.position().f1 === 'wR' && board.position().g1 === 'wK'")
+def test_castling_moves_the_rook(choosing):
+    choosing.play("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "e1g1")
+    choosing.page.wait_for_function(
+        "board.position().f1 === 'wR' && board.position().g1 === 'wK'")
+
+
+def test_game_over(choosing):
+    choosing.play("f2f3", "e7e5", "g2g4", "d8h4")
+    choosing.wait_text("#turn", "Game over: checkmate.")
+    assert choosing.page.text_content("#score") == "0-1"
+
+
+# ---- Real Stockfish, if it's installed ----
+
+def test_real_stockfish(world):
+    config = {**world.config["stockfish"], "depth": 12, "threads": 1, "hash_mb": 16}
+    engine = Stockfish(config)
+    try:
+        world.stockfish = engine
+        world.build()
+        lines = [("e2e4 e7e5", "d1g4"), ("e2e4 a7a6", "d2d4")]
+        for line, uci in lines:  # the second interrupts the first
+            verdict(world, line, uci)
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            found = [verdict(world, line, uci) for line, uci in lines]
+            if all(f["state"] != "checking" for f in found):
+                break
+            time.sleep(0.05)
+        assert [(f["state"], f["level"]) for f in found] == [("done", "bad"), ("done", "good")]
+        assert engine.pick(after("e2e4"), 4, seconds=0.05)
+    finally:
+        engine.close()
 
 
 if __name__ == "__main__":
