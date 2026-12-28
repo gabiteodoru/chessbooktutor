@@ -213,6 +213,7 @@ Drag pieces to play, and the opponent replies. It needs both indexes in `data/` 
 - **Arrows:** the number is the difference from the best move, for whoever is to move, so the best is 0. The best move is bright green, and the green gets darker down to -0.3. From -0.4, arrows go from reddish orange to full red at -1.0 and beyond. Gray with `?` means there's no score to go by.
 - **Take back / Redo:** buttons or the left and right arrow keys. They go one player's move at a time, or two if the computer would move by itself at the first stop. They're ignored while the computer is about to reply.
 - **Captured pieces:** left of the board, the opponent's captures at the top and yours at the bottom. `+2` means that player is ahead by 2 in piece values (pawn 1, knight and bishop 3, rook 5, queen 9). They're worked out from the moves each time, and hidden if the window is too narrow.
+- **Check:** the king's square turns red. Any piece of the side to move can be dragged, and an illegal move snaps back. If that's because of check, the status line says so. This works the same when you choose the opponent's moves.
 - **Copy moves:** copies the moves on the board as text, e.g. `1. e4 e5 2. Nf3`. Taken-back moves are left out.
 - Pawns always promote to a queen.
 - Checks still running when you close the app are finished the next time you start it.

@@ -116,9 +116,13 @@ def create_app(config, judge, opponent, history, typical, settings_file):
         else:
             score, depth = saved_score(board)
             score = score_text(score)
+        legal = [move.uci() for move in board.legal_moves]
         return jsonify({
             "fen": board.fen(),
-            "legal": [move.uci() for move in board.legal_moves],
+            "legal": legal,
+            "check": chess.square_name(board.king(board.turn)) if board.is_check() else None,
+            # Moves that are illegal only because they leave the king in check.
+            "exposing": [move.uci() for move in board.pseudo_legal_moves if move.uci() not in legal],
             "sans": sans,
             "captured": captured,  # e.g. ["bP", "wN"]
             "lead": lead,  # White's lead in piece values

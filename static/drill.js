@@ -15,6 +15,7 @@ let best = null; // answer to "Show top moves" for this position
 let scoring = false; // whether Stockfish is finding this position's score
 let theirs = null; // how bad and popular the opponent's last move was, on your turn
 let problem = ""; // what went wrong, if something did
+let refused = ""; // why the move you just tried isn't allowed, if it's about check
 let replyFailed = false; // the computer couldn't move, so you can
 let version = 0; // goes up on every change, so late answers can be ignored
 let replyTimer = null;
@@ -81,6 +82,7 @@ async function refresh() {
   scoring = false;
   theirs = null;
   problem = "";
+  refused = "";
   replyFailed = false;
   draw();
   updateChecks();
@@ -360,6 +362,7 @@ function drawStatus() {
     else if (!best.moves.length) parts.push("No top moves found.");
   }
   $id("turn").textContent = parts.filter(Boolean).join(" ");
+  if (refused) $id("turn").append(" ", text("span", refused, "bad"));
   $id("last-move").replaceChildren(...(theirs ? describeTheirs() : []));
 
   // Earlier moves that turned out to be bad after you'd played on.
@@ -474,18 +477,20 @@ function drawOverlay() {
   const arrows = [...options, ...(best?.moves ?? [])];
   const last = ply > 0 ? moves[ply - 1] : "";
   // Only redraw when something changed, so that a click isn't lost.
-  const key = JSON.stringify([last, myColor(), arrows]);
+  const check = position?.check;
+  const key = JSON.stringify([last, check, myColor(), arrows]);
   if (key === drawnOverlay) return;
   drawnOverlay = key;
   $id("overlay").replaceChildren();
   labels = [];
-  if (last) {
-    for (const square of [last.slice(0, 2), last.slice(2, 4)]) {
-      const [x, y] = centre(square);
-      svg("rect", { class: "last", x: x - 0.5, y: y - 0.5, width: 1, height: 1 }, $id("overlay"));
-    }
-  }
+  if (last) [last.slice(0, 2), last.slice(2, 4)].forEach((square) => tint(square, "last"));
+  if (check) tint(check, "check");
   arrows.forEach(drawArrow);
+}
+
+function tint(square, name) {
+  const [x, y] = centre(square);
+  svg("rect", { class: name, x: x - 0.5, y: y - 0.5, width: 1, height: 1 }, $id("overlay"));
 }
 
 // Line the overlay up with the squares, inside chessboard.js's border.
@@ -566,15 +571,42 @@ async function loadStats() {
 
 // ---- Board input ----
 
-function legalMove(from, to) {
+// These work the same for your moves and for the opponent's when you choose them.
+
+function findMove(list, from, to) {
   // Pawns always promote to a queen.
-  return position?.legal.find((m) => m === from + to || m === `${from}${to}q`);
+  return list?.find((m) => m === from + to || m === `${from}${to}q`);
+}
+
+// Any piece of the side to move can be dragged, even if it has no legal moves, so
+// that trying one can explain why.
+function onDragStart(from, piece) {
+  if (refused) {
+    refused = "";
+    draw();
+  }
+  return !waitingForComputer() && Boolean(position) && !position.over
+    && piece[0] === position.fen.split(" ")[1];
 }
 
 function onDrop(from, to) {
-  const uci = legalMove(from, to);
-  if (!uci) return "snapback";
-  play(uci);
+  const uci = findMove(position?.legal, from, to);
+  if (uci) {
+    play(uci);
+    return undefined;
+  }
+  if (position && to !== from && to !== "offboard") {
+    refused = whyRefused(from, to);
+    draw();
+  }
+  return "snapback";
+}
+
+// Why an illegal move isn't allowed, or "" if it has nothing to do with check.
+function whyRefused(from, to) {
+  if (position.check) return isMine(ply) ? "You're in check." : "The opponent is in check.";
+  if (!findMove(position.exposing, from, to)) return "";
+  return `That would leave ${isMine(ply) ? "your" : "the opponent's"} king in check.`;
 }
 
 async function start() {
@@ -589,8 +621,7 @@ async function start() {
     draggable: true,
     position: "start",
     pieceTheme: "/static/pieces/{piece}.png",
-    onDragStart: (from) => !waitingForComputer()
-      && Boolean(position?.legal.some((m) => m.startsWith(from))),
+    onDragStart,
     onDrop,
     // Castling, en passant and promotion change more than the dragged piece.
     onSnapEnd: () => position && board.position(position.fen),

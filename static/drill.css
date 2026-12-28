@@ -19,6 +19,7 @@ main {
 /* Above the pieces, but only the option labels take clicks. */
 #overlay { position: absolute; z-index: 10; pointer-events: none; }
 #overlay .last { fill: #ffe600; opacity: 0.25; }
+#overlay .check { fill: #dc2626; opacity: 0.45; }
 #overlay .arrow { opacity: 0.8; }
 /* drill.js sets --arrow, from how good the move is. */
 #overlay line { stroke: var(--arrow); stroke-width: 0.14; }

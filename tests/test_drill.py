@@ -493,6 +493,49 @@ def test_illegal_move_is_rejected(ui):
     assert ui.moves() == []
 
 
+@pytest.mark.parametrize("color, in_check, exposed", [
+    ("black", "You're in check.", "That would leave your king in check."),
+    ("white", "The opponent is in check.", "That would leave the opponent's king in check.")])
+def test_refused_because_of_check(choosing, world, color, in_check, exposed):
+    """Black is to move, as you or as the opponent whose moves you choose."""
+    page = choosing.page
+
+    def refuse(start, end, message):
+        before = choosing.moves()
+        choosing.drag(start, end)
+        page.wait_for_function("t => refused === t", arg=message)
+        assert page.locator("#turn .bad").all_inner_texts() == ([message] if message else [])
+        page.wait_for_function("s => board.position()[s]", arg=start)
+        assert choosing.moves() == before
+
+    page.check(f"input[value={color}]")
+    choosing.settle(0)
+    choosing.play("e2e4", "e7e5", "g1f3", "g8f6", "f1c4", "f6e4", "d1e2", "d7d5", "f3e5",
+                  "e4f6", "c4b5", "c7c6")
+    assert page.locator("#overlay .check").count() == 0
+    choosing.play("e5c6")  # discovered check from the queen
+    assert page.locator("#overlay .check").count() == 1
+    logged = len(world.events("move"))
+    refuse("b7", "c6", in_check)
+    # Picking up another piece clears it, and putting it back isn't a refused move.
+    refuse("a7", "a7", "")
+    refuse("b7", "c6", in_check)
+    assert len(world.events("move")) == logged
+    choosing.play("f8e7")
+    assert page.locator("#turn .bad").count() == page.locator("#overlay .check").count() == 0
+    choosing.play("a2a3")
+    refuse("e7", "d6", exposed)  # pinned
+    refuse("a8", "b6", "")  # rooks don't move like that
+
+
+def test_only_the_side_to_move_can_be_dragged(choosing):
+    drag = "([square, piece]) => onDragStart(square, piece)"
+    assert choosing.page.evaluate(drag, ["a1", "wR"])  # though it has no legal moves
+    assert not choosing.page.evaluate(drag, ["e7", "bP"])
+    choosing.play("f2f3", "e7e5", "g2g4", "d8h4")
+    assert not choosing.page.evaluate(drag, ["e1", "wK"])  # the game is over
+
+
 def test_opponent_replies_and_it_is_logged(ui, world):
     ui.drag("e2", "e4")
     ui.settle(2)
