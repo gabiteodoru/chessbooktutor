@@ -34,7 +34,8 @@ The numbers are settings in `drill_config.toml`.
 
 - **Mix:** each opponent move is a 50/50 draw between popular and good.
 - **Few games:** popularity comes from local games at 1400-1799. Below 100 games, the app asks the opening explorer, at most once per action, and waits up to a second. If that fails, it uses the local games if there are at least 20, otherwise only good moves. If there are no saved good moves either, Stockfish picks one quickly.
-- **One decimal:** scores are rounded to 0.1 as they come in from Lichess or Stockfish, because finer differences are mostly noise. Everything after that uses the rounded scores, so the colors always match the numbers shown. Files keep full precision, and averages in the stats still show two decimals.
+- **One decimal:** scores are rounded to 0.1 as they come in from Lichess or Stockfish, because finer differences are mostly noise (see [How much scores vary](#how-much-scores-vary)). Everything after that uses the rounded scores, so the colors always match the numbers shown. Files keep full precision, so this can change later, and averages in the stats still show two decimals.
+  - The goal is to tell good moves from mistakes, not to find the single best move, which isn't well defined without solving chess. So differences within the noise don't matter.
 - **Green or red:** up to 0.3 behind the best is green, and anything more is red. Red means take it back, so that you don't practise positions that come after a bad move. The same 0.3 decides which moves the opponent and "Show good moves" treat as good.
 - **Stockfish's limit:** depth 20 or 10 seconds, whichever comes first. Two searches run side by side, one for the best move and one for yours, and are compared at the same depth.
 - **Calling a move bad early:** Stockfish has no error bars, so `early_margins` sets how far past 0.3 a move has to be at each depth. The current values come from only 14 positions. `uv run measure_margins.py` (5 minutes) measures them better.
@@ -68,13 +69,32 @@ You decide. The app doesn't suggest it yet, because we don't know how far below 
 ### Rules for comparing scores
 
 - **Mix losses from different sources, not scores.** A loss is how far a move is behind the best move of the same analysis. One analysis often scores the whole position higher, and that cancels out in the loss.
-  - In 34 comparisons between our Stockfish and Lichess, from 16 searches (December 2026), losses differed by 0.05 typically and by more than 0.15 in 9% of cases. Scores differed by 0.10 typically and by more than 0.15 in 35%.
-  - Two runs of our own Stockfish also differ. In four runs of one quiet position at depth 20, each move's loss varied by 0.03 to 0.13.
 - **Each move has one loss,** from the deepest analysis that includes it. Verdicts and the "Show good moves" arrows both use it.
 - **If a new Stockfish search and a saved analysis differ by more than 0.2** on any move's loss, search again to depth 25 (or 30 seconds). That result then counts before all others, even deeper ones, since those may come from older versions of Stockfish.
+  - This can't notice an unreliable score when no saved analysis has the same move to compare it with. Running every search twice would, but costs twice the time.
 - **If the two scores come from different analyses and the loss is close to 0.3,** let Stockfish check it.
 - **If a saved list reaches past 0.3 and your move isn't on it,** it isn't a good move, though we don't know how bad it is.
 - **If your move isn't listed,** the position after it may have its own score in the index.
+
+### How much scores vary
+
+Measured in December 2026, for the same move in the same position. This is why scores are rounded to 0.1, and why searches don't go deeper by default.
+
+- **Our Stockfish against Lichess** (34 comparisons from 16 searches made while playing):
+  - Losses: 0.05 apart typically (median), and more than 0.15 apart in 9% of cases
+  - Scores: 0.10 apart typically, and more than 0.15 apart in 35%
+  - In 5 of the 34, the two unrounded losses were on different sides of 0.3.
+  - The sample is small, and the losses look better than they are: a move that's best in both sources counts as perfect agreement.
+- **Lichess against Lichess** (199 comparisons between saved analyses of the same positions): scores were 0.07 apart typically, and more than 0.15 apart in 21% of cases. We didn't measure losses.
+- **Our Stockfish against itself** (four runs at depth 20 after 1. e4 e6 2. d4 h6, a quiet position): each move's loss varied by 0.03 to 0.13 between runs. Sharper positions may vary more.
+- **Going deeper didn't settle it.** In one run of that position, from depth 20 to 25, Bd3 and Nc3 stayed tied for best, but other losses still jumped by up to 0.12 from one depth to the next. It took 12.6 seconds instead of 3.3, and no move changed between good and bad.
+
+Why the same move gets different scores:
+
+- **Depth,** and the starting point: a search from the position after a move sees one move further than a search of the same depth from before it.
+- **Version:** Stockfish versions skip different lines and judge positions differently, so depths from different versions aren't comparable. The scores file doesn't say which version was used.
+- **Threads:** with several, their timing differs from run to run, so they explore different lines.
+- **Number of moves listed:** ranking several moves at once can change their scores slightly.
 
 ### Where the data runs out
 
