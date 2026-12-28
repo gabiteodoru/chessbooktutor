@@ -12,6 +12,7 @@ often scores the whole position higher.
 
 import json
 import threading
+import time
 from collections import namedtuple
 
 import chess
@@ -402,6 +403,16 @@ class Judge:
                 top = {move: loss for move, loss in top.items()
                        if not self.saved_loss(board, move)} | self.top_moves(board)
             return best_first(top, LISTED), done, depth, None
+
+    def wait_for_top(self, board):
+        """Return {move: loss} like list_top(), once it's done."""
+        while True:
+            moves, done, _, error = self.list_top(board)
+            if error:
+                raise RuntimeError(error)
+            if done:
+                return moves
+            time.sleep(0.05)
 
     def start_listing(self, board, first=None):
         """List the best moves, more deeply if `first` has an earlier search's scores."""

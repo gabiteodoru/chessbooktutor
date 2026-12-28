@@ -21,8 +21,8 @@ Built for N from 4 up to about 6-8. For how to use the app, see [The drill app](
   - **Popular:** what players at your level (1400-1799) play, in proportion to how often. This includes popular mistakes.
   - **Good:** every move the scores index lists within 0.3 of the best, even if few people play it. Good moves found in neither source are skipped.
 - **Your good moves become opponent moves.** If you play a move that isn't in the opponent's pool and it scores within 0.3 of the best, add it to the pool. The app can then play it against you when you're on the other side.
-- **Judge each move after it's played:** first from saved scores (live cache and scores index). Stockfish runs only if they don't settle it. Before you've moved, it only looks at a position to find a missing score, or if you ask for the top moves.
-- **Never make the player wait.** The opponent replies straight away. A late verdict appears when it's ready, says which move it's about, and offers to go back if it was a mistake.
+- **Judge each move after it's played:** first from saved scores (live cache and scores index). Stockfish runs only if they don't settle it. Before you've moved, it only looks at a position to find a missing score, or if you ask for the top moves. It also finds the opponent's move when nothing saved can.
+- **Don't make the player wait for a verdict.** The opponent replies straight away, unless Stockfish has to find its move. A late verdict appears when it's ready, says which move it's about, and offers to go back if it was a mistake.
 - **Live cache:** save everything looked up or computed while playing, with its source and depth. A shallower result never replaces a deeper one. This also keeps verdicts the same from one day to the next.
 - **Training history is separate from the cache.** The cache can be rebuilt, but the history can't.
 - **Measure the loss itself,** in pawns behind the best move, not just whether a move was good. Report it separately for popular and good opponent moves, and for positions seen for the first time, to show whether practising one kind helps with the other.
@@ -33,7 +33,7 @@ Built for N from 4 up to about 6-8. For how to use the app, see [The drill app](
 The numbers are settings in `drill_config.toml`.
 
 - **Mix:** each opponent move is a 50/50 draw between popular and good.
-- **Few games:** popularity comes from local games at 1400-1799. Below 100 games, the app asks the opening explorer, at most once per action, and waits up to a second. If that fails, it uses the local games if there are at least 20, otherwise only good moves. If there are no saved good moves either, Stockfish picks one quickly.
+- **Few games:** popularity comes from local games at 1400-1799. Below 100 games, the app asks the opening explorer, at most once per action, and waits up to a second. If that fails, it uses the local games if there are at least 20, otherwise only good moves. If there are no saved good moves either, Stockfish runs the same search as "Show top moves", and the opponent plays one of the moves within 0.3 of the best. This can take 10 seconds, and the check of your last move waits for it. The scores are saved.
 - **One decimal:** scores are rounded to 0.1 as they come in from Lichess or Stockfish, because finer differences are mostly noise (see [How much scores vary](#how-much-scores-vary)). Everything after that uses the rounded scores, so the colors always match the numbers shown. Files keep full precision, so this can change later, and averages in the stats still show two decimals.
   - The goal is to tell good moves from mistakes, not to find the single best move, which isn't well defined without solving chess. So differences within the noise don't matter.
 - **Green or red:** up to 0.3 behind the best is green, and anything more is red. Red means take it back, so that you don't practise positions that come after a bad move. The same 0.3 decides which moves the opponent treats as good.
@@ -204,7 +204,7 @@ Drag pieces to play, and the opponent replies. It needs both indexes in `data/` 
 
 - **Score:** the saved score of the position, from White's point of view. If there isn't one, Stockfish finds it, after it's done checking your last move, and the score updates live. The result is saved.
 - **Verdict:** how far your last move was behind the best, in green or red. If nothing saved settles it, Stockfish checks it, and you see its depth and score change live. Wait for it or play on, as you like.
-- **The opponent's last move:** on your turn, a small line above "Your move." shows how far it was behind the best and how often it's played at 1400-1799. Stockfish doesn't check it, so it can say "no score".
+- **The opponent's last move:** on your turn, a small line above "Your move." shows how far it was behind the best and how often it's played at 1400-1799. If Stockfish picked the move, the number comes from that search. Stockfish doesn't check other moves by the opponent, so it can say "no score" for a popular one.
 - **Late verdicts:** if an earlier move turns out to be bad after you've played on, it's listed with a "Go back" button. The move list is colored by verdict too.
 - **Show top moves:** draws an arrow for each of the best moves in this position, up to 8, including bad ones. If the saved lists don't reach past 0.3 behind the best, Stockfish searches, and the arrows update live. Otherwise you see what's saved, which can be fewer than 8.
 - **Practise my first N moves:** the arrows change N. New game turns green once you've made N moves.
@@ -335,7 +335,7 @@ uv run build_popularity.py    # about 18 minutes; --share 0.05 for a quick sampl
 - **Speed:** with two searches side by side, 6 threads each, it usually reached depth 12 in about 0.1 seconds, depth 16 in 0.5 and depth 20 in 2.
 - **How far to trust each depth:** in 14 positions, losses at depths 12 to 20 came out up to about 0.3-0.5 higher than the deep saved ones (95th percentile), and going deeper didn't clearly help. With so few positions, one or two outliers decide that figure. A second try with 9 positions gave 0.3-0.6. If a longer run agrees, the 0.3 margin from depth 16 in `early_margins` is too small.
 - **The scores index can't measure this at shallow depths,** because it has hardly any analyses below depth 20. From depth 20 to 23, its losses were up to about 0.17 higher than the deepest analysis of the same position (95th percentile, 725 comparisons).
-- **Starting it can take seconds** while another search is using the processor. The app starts the engine for quick opponent moves when it opens. Before that, one reply took 6 seconds.
+- **Starting it can take seconds** while another search is using the processor. The app starts both engines when it opens, so that the first search isn't slow.
 
 ### Reading them quickly
 

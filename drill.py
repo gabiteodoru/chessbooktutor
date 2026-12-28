@@ -192,7 +192,7 @@ def main():
     live = LiveCache(HERE / "data/live_cache.jsonl")
     stockfish = Stockfish(config["stockfish"])
     judge = Judge(config, Scores(), live, history, stockfish)
-    opponent = Opponent(config, judge, Popularity(), Explorer(config, live), stockfish)
+    opponent = Opponent(config, judge, Popularity(), Explorer(config, live))
     typical = json.loads((HERE / "typical_player.json").read_text())
     app = create_app(config, judge, opponent, history, typical, HERE / "settings.json")
     # Finish checks that were still running when the app was last closed.

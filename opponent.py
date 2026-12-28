@@ -5,7 +5,6 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 
-from judging import get_losses
 from lichess_api import GAMES_URL, Lichess, cache_key, error_text
 
 PAUSE = 60  # seconds without explorer requests after being rate limited
@@ -74,10 +73,9 @@ class Explorer:
 
 
 class Opponent:
-    def __init__(self, config, judge, popularity, explorer, stockfish):
+    def __init__(self, config, judge, popularity, explorer):
         self.rules = config["opponent"]
-        self.judge, self.popularity = judge, popularity
-        self.explorer, self.stockfish = explorer, stockfish
+        self.judge, self.popularity, self.explorer = judge, popularity, explorer
 
     def popular(self, board):
         """{move: times played} at your level, or {} if there are too few games."""
@@ -100,12 +98,12 @@ class Opponent:
             elif good := self.judge.good_moves(board):
                 return random.choice(list(good)), kind
         try:
-            found = self.stockfish.pick(board, lines=4)
-            return random.choice([move for move, loss in get_losses(board, found).items()
-                                  if loss <= self.judge.good]), "stockfish"
-        except Exception as error:
+            found = self.judge.wait_for_top(board)
+        except RuntimeError as error:
             print(f"Stockfish couldn't pick a move: {error!r}")
             raise RuntimeError("No saved moves here, and Stockfish isn't working") from error
+        return random.choice([move for move, loss in found.items()
+                              if loss <= self.judge.good]), "stockfish"
 
     def options(self, board):
         """Every move the opponent could play, as [(move, times played, total)]."""

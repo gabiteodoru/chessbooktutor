@@ -50,7 +50,7 @@ def main():
     cap, bands = config["stats"]["cap"], config["opponent"]["bands"]
     popularity = Popularity()
     judge = Judge(config, Scores(), LiveCache(NOWHERE), History(NOWHERE), None)
-    opponent = Opponent(config, judge, popularity, NoExplorer(), None)
+    opponent = Opponent(config, judge, popularity, NoExplorer())
 
     losses = defaultdict(list)  # (color, move number) -> losses in pawns
     skipped = defaultdict(int)

@@ -1,7 +1,7 @@
 """Run Stockfish in the background for drill.py. Not a script.
 
 Searches run one at a time, newest first. A new one interrupts the current one,
-which starts again later, so the move you just played is always checked first.
+which starts again later, so what you're waiting for now always comes first.
 """
 
 import threading
@@ -145,19 +145,9 @@ class Stockfish:
         self.waiting = []  # (search, function to call when done); the last runs first
         self.current = None
         self.engines = []
-        self.quick = None
-        self.quick_lock = threading.Lock()
         self.closed = False
         self.changed = threading.Condition()
         threading.Thread(target=self._work, daemon=True).start()
-        threading.Thread(target=self._warm_up, daemon=True).start()
-
-    def _warm_up(self):
-        """Start the engine for quick picks now, so the first one isn't slow."""
-        try:
-            self.pick(chess.Board(), lines=1, seconds=0.01)
-        except Exception as error:
-            print(f"Stockfish didn't start: {error!r}")
 
     def submit(self, search, on_done):
         with self.changed:
@@ -166,22 +156,6 @@ class Stockfish:
                 self.current.stop()
             self.changed.notify()
 
-    def pick(self, board, lines, seconds=0.15):
-        """Quickly find the best few moves, as {move: score}."""
-        with self.quick_lock:
-            if self.closed:
-                raise RuntimeError("Stockfish has been closed")
-            try:
-                if not self.quick:
-                    self.quick = self._start(threads=2, hash_mb=32)
-                infos = self.quick.analyse(
-                    board, chess.engine.Limit(time=seconds), multipv=lines, game=object())
-            except Exception:
-                self._discard([self.quick])
-                self.quick = None
-                raise
-        return {info["pv"][0]: white_score(info["score"]) for info in infos if info.get("pv")}
-
     def close(self):
         with self.changed:
             self.closed = True
@@ -189,23 +163,28 @@ class Stockfish:
             if self.current:
                 self.current.stop()
             self.changed.notify()
-        with self.quick_lock:
-            self._discard([*self.engines, self.quick])
+        self._discard(self.engines)
 
-    def _start(self, threads, hash_mb):
-        engine = chess.engine.SimpleEngine.popen_uci(self.config["command"])
-        engine.configure({"Threads": threads, "Hash": hash_mb})
-        return engine
+    def _start_engines(self):
+        while len(self.engines) < 2:
+            engine = chess.engine.SimpleEngine.popen_uci(self.config["command"])
+            self.engines.append(engine)
+            engine.configure({"Threads": self.config["threads"], "Hash": self.config["hash_mb"]})
 
     def _discard(self, engines):
         for engine in engines:
             try:
-                if engine:
-                    engine.close()
+                engine.close()
             except Exception as error:
                 print(f"Couldn't close Stockfish: {error}")
 
     def _work(self):
+        try:
+            self._start_engines()  # now, so that the first search isn't slow
+        except Exception as error:  # the first search tries again
+            print(f"Stockfish didn't start: {error!r}")
+            self._discard(self.engines)
+            self.engines = []
         while True:
             with self.changed:
                 while not self.waiting and not self.closed:
@@ -217,9 +196,7 @@ class Stockfish:
                 self.current = search
             limit = self.deeper_limit if search.deeper else self.limit
             try:
-                while len(self.engines) < 2:
-                    self.engines.append(
-                        self._start(self.config["threads"], self.config["hash_mb"]))
+                self._start_engines()
                 search.run(self.engines, limit)
             except Exception as error:
                 if self.closed:

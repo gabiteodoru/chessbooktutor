@@ -30,7 +30,7 @@ from history import History, first_tries, statistics
 from judging import Judge, LiveCache, score_text
 from opponent import Explorer, Opponent
 from position_index import HERE
-from stockfish import Stockfish
+from stockfish import Listing, Stockfish
 
 WAIT_MS = 2000  # upper limit; waits end as soon as the page is ready
 TYPICAL = {"white": [0.1, 0.2], "black": [], "both": [0.1, 0.3]}
@@ -75,7 +75,6 @@ class FakeStockfish:
 
     def __init__(self):
         self.searches = []
-        self.quick = {}
 
     def submit(self, search, on_done):
         self.searches.append((search, on_done))
@@ -89,10 +88,11 @@ class FakeStockfish:
         on_done(search)
         search.done = True
 
-    def pick(self, board, lines):
-        if not self.quick:
-            raise OSError("no Stockfish")
-        return as_moves(self.quick)
+    def wait_for_listing(self):
+        deadline = time.time() + WAIT_MS / 1000
+        while not self.searches or not isinstance(self.searches[-1][0], Listing):
+            assert time.time() < deadline, "no listing was started"
+            time.sleep(0.01)
 
 
 class FakeResponse:
@@ -133,7 +133,7 @@ class World:
         self.explorer = Explorer(self.config, self.live)
         self.explorer.session, self.explorer.builder_cache = self.session, {}
         self.opponent = Opponent(
-            self.config, self.judge, self.popularity, self.explorer, self.stockfish)
+            self.config, self.judge, self.popularity, self.explorer)
         self.app = drill.create_app(self.config, self.judge, self.opponent, self.history,
                                     TYPICAL, self.folder / "settings.json")
 
@@ -318,11 +318,6 @@ def test_slow_explorer_is_not_waited_for_but_is_saved(world):
     time.sleep(0.4)
     assert world.opponent.pick(after("e2e4"))[1] == "popular"
     assert world.session.calls == 1
-
-
-def test_stockfish_picks_when_nothing_is_saved(world):
-    world.stockfish.quick = {"g8f6": 10, "a7a6": 90}
-    assert world.opponent.pick(after("a2a3")) == (chess.Move.from_uci("g8f6"), "stockfish")
 
 
 # ---- Statistics ----
@@ -563,8 +558,25 @@ def test_stockfish_failure_is_reported(choosing, world):
     choosing.wait_text("#verdict", "Couldn't check 2. d4.")
 
 
-def test_opponent_without_moves_reports_it_and_lets_you_move(ui):
+@pytest.mark.parametrize("depth", [20, 15])  # 15 is what it reached when time ran out
+def test_stockfish_picks_when_nothing_is_saved_and_its_scores_are_kept(ui, world, depth):
+    world.config["opponent"]["popular_share"] = 0
     ui.drag("a2", "a3")
+    world.stockfish.wait_for_listing()
+    # One move is a tenth behind the best, and the other is bad.
+    random.seed(1)
+    world.stockfish.finish(depth=depth, scores=as_moves({"g8f6": 10, "e7e5": 20, "a7a6": 90}))
+    ui.settle(2)
+    reply = ui.moves()[1]
+    ui.wait_text("#last-move", {"g8f6": "1... Nf6: 0, too few games",
+                                "e7e5": "1... e5: -0.1, too few games"}[reply])
+    assert world.events("move")[-1]["by"] == "stockfish"
+
+
+def test_opponent_without_moves_reports_it_and_lets_you_move(ui, world):
+    ui.drag("a2", "a3")
+    world.stockfish.wait_for_listing()
+    world.stockfish.finish(error="crashed")
     ui.wait_text("#turn", "Stockfish isn't working")
     ui.play("e7e5")
     assert ui.moves() == ["a2a3", "e7e5"]
@@ -804,7 +816,10 @@ def test_real_stockfish(world):
                 break
             time.sleep(0.05)
         assert [(f["state"], f["level"]) for f in found] == [("done", "bad"), ("done", "good")]
-        assert engine.pick(after("e2e4"), 4, seconds=0.05)
+        board = after("d2d4", "d7d5")
+        move, by = world.opponent.pick(board)
+        assert by == "stockfish"
+        assert 0 <= world.judge.shown_loss(board, move) <= world.judge.good
     finally:
         engine.close()
 
