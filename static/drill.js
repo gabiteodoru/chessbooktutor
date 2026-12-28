@@ -91,6 +91,7 @@ async function refresh() {
     sans.splice(0, ply, ...answer.sans);
     if (answer.over) overAt = ply;
     board.position(answer.fen);
+    drawCaptures();
     draw();
     // Not if the computer is about to move, since this position will be gone.
     if (!answer.score && !computerMovesAt(ply)) findScore();
@@ -257,6 +258,35 @@ function draw() {
   $id("n").textContent = n;
   $id("n-down").disabled = n <= 1;
   $id("n-up").disabled = n >= maxN;
+}
+
+// What each player has taken, at their end of the board, and who's ahead.
+function drawCaptures() {
+  const mine = myColor() === "white" ? "w" : "b";
+  for (const [id, taker] of [["my-captures", mine], ["their-captures", mine === "w" ? "b" : "w"]]) {
+    const box = $id(id);
+    box.replaceChildren();
+    for (const kind of "QRBNP") {
+      const piece = (taker === "w" ? "b" : "w") + kind;
+      const count = position.captured.filter((taken) => taken === piece).length;
+      if (!count) continue;
+      const row = document.createElement("div");
+      row.className = "taken";
+      const image = document.createElement("img");
+      image.src = `/static/pieces/${piece}.png`;
+      image.alt = piece;
+      row.append(image, count > 1 ? `×${count}` : "");
+      box.append(row);
+    }
+    const lead = taker === "w" ? position.lead : -position.lead;
+    if (lead > 0) {
+      const text = document.createElement("div");
+      text.className = "lead";
+      text.title = "Ahead in piece values: pawn 1, knight and bishop 3, rook 5, queen 9";
+      text.textContent = `+${lead}`;
+      box.append(text);
+    }
+  }
 }
 
 // Copy the moves on the board as e.g. "1. e4 e5 2. Nf3". Taken-back moves are

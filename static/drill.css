@@ -13,7 +13,8 @@ main {
   padding: 32px 16px;
 }
 
-#board-wrap { position: relative; width: 560px; }
+/* As tall as the board, even when the panel is taller. */
+#board-wrap { position: relative; width: 560px; align-self: flex-start; }
 
 /* Above the pieces, but only the option labels take clicks. */
 #overlay { position: absolute; z-index: 10; pointer-events: none; }
@@ -28,6 +29,26 @@ main {
   font: bold 0.22px system-ui, sans-serif;
   text-anchor: middle;
   dominant-baseline: central;
+}
+
+/* Beside the board without taking up space, so the board stays where it is. */
+#captures {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(100% + 10px);
+  width: 52px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+#captures .taken { display: flex; align-items: center; }
+#captures img { width: 28px; height: 28px; }
+#captures .lead { font-weight: 700; padding-left: 4px; }
+/* Hidden when there's no room for it, with the panel below the board or beside it. */
+@media (max-width: 719px), (min-width: 944px) and (max-width: 1079px) {
+  #captures { display: none; }
 }
 
 #panel { width: 320px; display: flex; flex-direction: column; gap: 12px; }

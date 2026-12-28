@@ -611,6 +611,37 @@ def test_show_top_moves_with_stockfish(ui, world):
     assert ui.page.locator("#overlay .label").count() == 3
 
 
+@pytest.mark.parametrize("line, captured, lead", [
+    ("e2e4 a7a6 e4e5 d7d5 e5d6", ["bP"], 1),  # en passant
+    ("a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 h7h6 b7a8q", ["bP", "bP", "bB", "bR"], 18)])
+def test_captures_from_the_moves(world, line, captured, lead):
+    found = world.app.test_client().post("/api/position", json={"moves": line.split()}).get_json()
+    assert (found["captured"], found["lead"]) == (captured, lead)
+
+
+def test_captured_pieces(choosing):
+    page = choosing.page
+    before = page.locator("#board").bounding_box()
+    choosing.play("e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5g2", "f1g2", "c7c5", "g2b7")
+    mine, theirs = page.locator("#my-captures"), page.locator("#their-captures")
+
+    def shown(box):
+        return box.locator("img").evaluate_all("all => all.map(i => i.alt)"), box.inner_text()
+
+    assert shown(mine) == (["bQ", "bP"], "×2\n+9")
+    assert shown(theirs) == (["wP"], "×2")
+    assert page.locator("#board").bounding_box() == before
+    # Yours end at the bottom of the board, even though the panel is taller.
+    box = mine.bounding_box()
+    assert abs(box["y"] + box["height"] - before["y"] - before["height"]) < 1
+    page.click("#prev")
+    choosing.settle(8)
+    assert shown(mine) == (["bQ", "bP"], "+8")
+    page.click("#new")
+    choosing.settle(0)
+    assert shown(mine) == shown(theirs) == ([], "")
+
+
 def test_arrow_colors(ui):
     colors = ui.page.evaluate("[0, 0.1, 0.2, 0.3, 0.4, 0.7, 1, 3, null].map(lossColor)")
     assert colors[:4] == ui.page.evaluate("GREENS")

@@ -23,6 +23,7 @@ from stockfish import Stockfish
 
 MAX_N = 13
 REMEMBERED = ("color", "choose", "n")  # settings changed in the app
+PIECE_VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
 
 
 def read_moves(moves):
@@ -99,9 +100,16 @@ def create_app(config, judge, opponent, history, typical, settings_file):
     @app.post("/api/position")
     def position():
         board = read_moves(request.get_json()["moves"])
-        sans, replay = [], chess.Board()
+        sans, captured, replay = [], [], chess.Board()
         for move in board.move_stack:
+            if replay.is_capture(move):
+                # The square is empty when it's en passant.
+                taken = replay.piece_at(move.to_square) or chess.Piece(chess.PAWN, not replay.turn)
+                captured.append(("w" if taken.color else "b") + taken.symbol().upper())
             sans.append(replay.san_and_push(move))
+        # From the board, not the captures, so that promotions count.
+        lead = sum(value * (len(board.pieces(kind, chess.WHITE)) - len(board.pieces(kind, chess.BLACK)))
+                   for kind, value in PIECE_VALUES.items())
         outcome = board.outcome()
         if outcome:
             score, depth = outcome.result(), None
@@ -112,6 +120,8 @@ def create_app(config, judge, opponent, history, typical, settings_file):
             "fen": board.fen(),
             "legal": [move.uci() for move in board.legal_moves],
             "sans": sans,
+            "captured": captured,  # e.g. ["bP", "wN"]
+            "lead": lead,  # White's lead in piece values
             "score": score,
             "depth": depth,
             "over": outcome.termination.name.replace("_", " ").lower() if outcome else None,
