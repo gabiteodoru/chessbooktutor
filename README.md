@@ -34,6 +34,7 @@ The numbers are settings in `drill_config.toml`.
 
 - **Mix:** each opponent move is a 50/50 draw between popular and good.
 - **Few games:** popularity comes from local games at 1400-1799. Below 100 games, the app asks the opening explorer, at most once per action, and waits up to a second. If that fails, it uses the local games if there are at least 20, otherwise only good moves. If there are no saved good moves either, Stockfish picks one quickly.
+- **One decimal:** scores are rounded to 0.1 as they come in from Lichess or Stockfish, because finer differences are mostly noise. Everything after that uses the rounded scores, so the colors always match the numbers shown. Files keep full precision, and averages in the stats still show two decimals.
 - **Green or red:** up to 0.3 behind the best is green, and anything more is red. Red means take it back, so that you don't practise positions that come after a bad move. The same 0.3 decides which moves the opponent and "Show good moves" treat as good.
 - **Stockfish's limit:** depth 20 or 10 seconds, whichever comes first. Two searches run side by side, one for the best move and one for yours, and are compared at the same depth.
 - **Calling a move bad early:** Stockfish has no error bars, so `early_margins` sets how far past 0.3 a move has to be at each depth. The current values come from only 14 positions. `uv run measure_margins.py` (5 minutes) measures them better.
@@ -66,7 +67,11 @@ You decide. The app doesn't suggest it yet, because we don't know how far below 
 
 ### Rules for comparing scores
 
-- **Compare your move and the best move from the same source,** and ideally the same analysis. A deep saved score and a quick local one can differ enough to flip a verdict.
+- **Mix losses from different sources, not scores.** A loss is how far a move is behind the best move of the same analysis. One analysis often scores the whole position higher, and that cancels out in the loss.
+  - In 34 comparisons between our Stockfish and Lichess, from 16 searches (December 2026), losses differed by 0.05 typically and by more than 0.15 in 9% of cases. Scores differed by 0.10 typically and by more than 0.15 in 35%.
+  - Two runs of our own Stockfish also differ. In four runs of one quiet position at depth 20, each move's loss varied by 0.03 to 0.13.
+- **Each move has one loss,** from the deepest analysis that includes it. Verdicts and the "Show good moves" arrows both use it.
+- **If a new Stockfish search and a saved analysis differ by more than 0.2** on any move's loss, search again to depth 25 (or 30 seconds). That result then counts before all others, even deeper ones, since those may come from older versions of Stockfish.
 - **If the two scores come from different analyses and the loss is close to 0.3,** let Stockfish check it.
 - **If a saved list reaches past 0.3 and your move isn't on it,** it isn't a good move, though we don't know how bad it is.
 - **If your move isn't listed,** the position after it may have its own score in the index.
@@ -178,7 +183,7 @@ Drag pieces to play, and the opponent replies. It needs both indexes in `data/` 
 - **Score:** the saved score of the position, from White's point of view, or "No score" if there isn't one.
 - **Verdict:** how far your last move was behind the best, in green or red. If nothing saved settles it, Stockfish checks it, and you see its depth and score change live. Wait for it or play on, as you like.
 - **Late verdicts:** if an earlier move turns out to be bad after you've played on, it's listed with a "Go back" button. The move list is colored by verdict too.
-- **Show good moves:** draws arrows with scores for every good move in this position. Stockfish fills in the list if it's incomplete.
+- **Show good moves:** draws an arrow for every good move in this position, showing how far behind the best it is. Stockfish fills in the list if it's incomplete, listing up to 8 moves.
 - **Practise my first N moves:** the arrows change N. New game turns green once you've made N moves.
 - **Stats:** your loss by move number and situation, next to a typical player's, and the positions that cost you most.
 - **Choose opponent move:** shows every move the opponent might play as an arrow with its score (`?` if there's none), and as a button that adds how often it's played.

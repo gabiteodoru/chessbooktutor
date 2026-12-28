@@ -5,7 +5,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 
-from judging import best_score, get_loss
+from judging import get_losses
 from lichess_api import GAMES_URL, Lichess, cache_key
 
 PAUSE = 60  # seconds without explorer requests after being rate limited
@@ -100,9 +100,8 @@ class Opponent:
                 return random.choice(list(good)), kind
         try:
             found = self.stockfish.pick(board, lines=4)
-            top = best_score(board, found)
-            return random.choice([move for move, score in found.items()
-                                  if get_loss(board, top, score) <= self.judge.good]), "stockfish"
+            return random.choice([move for move, loss in get_losses(board, found).items()
+                                  if loss <= self.judge.good]), "stockfish"
         except Exception as error:
             print(f"Stockfish couldn't pick a move: {error!r}")
             raise RuntimeError("No saved moves here, and Stockfish isn't working") from error

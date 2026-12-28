@@ -245,8 +245,8 @@ const moveName = (at) =>
 
 function describeLoss(check) {
   if (check.loss === null) return "";
-  if (check.loss < 0.005) return "as good as the best move";
-  return `${check.at_least ? "at least " : ""}${check.loss.toFixed(2)} behind the best move`;
+  if (check.loss < 0.05) return "best move";
+  return `${check.at_least ? "at least " : ""}${check.loss.toFixed(1)} behind the best move`;
 }
 
 // The verdict on one of your moves, as text.
@@ -266,8 +266,7 @@ function drawStatus() {
 
   // Right after your move, Stockfish's latest score is for this position.
   const live = last === ply - 1 ? check?.score : null;
-  // The best move's score is also the position's.
-  const score = position?.score ?? live ?? good?.moves[0]?.score;
+  const score = position?.score ?? live ?? good?.score;
   $id("score").textContent = !position ? "…" : score ?? "No score";
   $id("depth").textContent = !position || !score ? ""
     : `White's view${position.depth ? `, depth ${position.depth}` : ""}`;
@@ -394,7 +393,11 @@ function drawOverlay() {
       svg("rect", { class: "last", x: x - 0.5, y: y - 0.5, width: 1, height: 1 }, $id("overlay"));
     }
   }
-  for (const [move, kind] of arrows) drawArrow(move.uci, kind, move.score ?? "?");
+  // Good moves show how far behind the best they are, like verdicts.
+  const lossLabel = (loss) => (loss < 0.05 ? "best" : `-${loss.toFixed(1)}`);
+  for (const [move, kind] of arrows) {
+    drawArrow(move.uci, kind, kind === "good" ? lossLabel(move.loss) : move.score ?? "?");
+  }
 }
 
 // Line the overlay up with the squares, inside chessboard.js's border.

@@ -165,7 +165,7 @@ def verdict(world, line, uci):
 
 
 @pytest.mark.parametrize("uci, level, loss", [
-    ("e2e4", "good", 0), ("b1c3", "good", 0.25), ("f2f3", "bad", 0.8)])
+    ("e2e4", "good", 0), ("b1c3", "good", 0.3), ("f2f3", "bad", 0.8)])
 def test_saved_scores_settle_it(world, uci, level, loss):
     found = verdict(world, "", uci)
     assert (found["state"], found["level"], found["loss"]) == ("done", level, loss)
@@ -185,7 +185,7 @@ def test_unlisted_move_is_bad_at_once_and_stockfish_finds_how_bad(world):
     assert (found["state"], found["level"], found["loss"]) == ("done", "bad", 1.7)
 
 
-@pytest.mark.parametrize("loss, level", [(30, "good"), (31, "bad")])
+@pytest.mark.parametrize("loss, level", [(34, "good"), (35, "bad")])
 def test_stockfish_settles_the_rest_and_it_is_kept(world, loss, level):
     assert verdict(world, "a2a3", "a7a5")["state"] == "checking"
     assert verdict(world, "a2a3", "a7a5")["state"] == "checking"
@@ -197,7 +197,7 @@ def test_stockfish_settles_the_rest_and_it_is_kept(world, loss, level):
     assert (found["state"], found["level"]) == ("done", level)
     # A good move joins the opponent's pool.
     pool = [m.uci() for m in world.judge.good_moves(after("a2a3"))]
-    assert ("a7a5" in pool) == (loss <= 30)
+    assert ("a7a5" in pool) == (level == "good")
 
 
 @pytest.mark.parametrize("score, state", [(10, "done"), (35, "checking"), (60, "done")])
@@ -212,8 +212,54 @@ def test_shallow_scores_are_not_trusted(world):
     assert verdict(world, "a2a3", "a7a5")["level"] is None
 
 
+def good_after_a3(world):
+    moves, done, *_ = world.judge.list_good(after("a2a3"))
+    return {move.uci(): loss for move, loss in moves.items()}, done
+
+
+@pytest.mark.parametrize("depth", [20, 15])  # 15 is too shallow to be used later
+def test_good_moves_match_verdicts_once_the_search_is_done(world, depth):
+    world.scores.add("a2a3", 48, {"e7e5": 0, "d7d5": 10})  # too short to be complete
+    assert good_after_a3(world) == ({"e7e5": 0, "d7d5": 10}, False)
+    # Stockfish scores everything higher, which isn't a disagreement.
+    world.stockfish.finish(depth=depth, scores=as_moves({"d7d5": 40, "e7e5": 50, "g8f6": 60}))
+    assert good_after_a3(world) == ({"e7e5": 0, "d7d5": 10, "g8f6": 20}, True)
+    assert not world.stockfish.searches
+    assert verdict(world, "a2a3", "d7d5")["loss"] == 0.1
+
+
+def test_listing_that_disagrees_is_settled_by_a_deeper_search(world):
+    world.scores.add("a2a3", 48, {"e7e5": 0, "d7d5": 10})
+    assert verdict(world, "a2a3", "d7d5")["loss"] == 0.1
+    good_after_a3(world)
+    world.stockfish.finish(depth=20, scores=as_moves({"e7e5": 0, "g8f6": 10, "d7d5": 50}))
+    assert world.stockfish.searches[-1][0].deeper
+    assert good_after_a3(world)[1] is False
+    world.stockfish.finish(depth=25, scores=as_moves({"e7e5": 0, "g8f6": 10, "d7d5": 60}))
+    assert not world.stockfish.searches
+    assert good_after_a3(world) == ({"e7e5": 0, "g8f6": 10}, True)
+    world.build()  # as after a restart
+    found = verdict(world, "a2a3", "d7d5")  # replaces the earlier verdict
+    assert (found["level"], found["loss"]) == ("bad", 0.6)
+
+
+@pytest.mark.parametrize("error, loss", [(None, 0.2), ("crashed", 0.5)])
+def test_check_that_disagrees_is_settled_by_a_deeper_search(world, error, loss):
+    world.scores.add("a2a3", 48, {"e7e5": 0, "d7d5": 30})
+    verdict(world, "a2a3", "g8f6")
+    best = chess.Move.from_uci("d7d5")  # 0.3 behind in the saved list
+    world.stockfish.finish(depth=20, best=best, best_score=0, score=50, loss=50, bad=True)
+    assert verdict(world, "a2a3", "g8f6")["state"] == "checking"
+    if error:
+        world.stockfish.finish(error=error)
+    else:
+        world.stockfish.finish(depth=25, best=best, best_score=0, score=20, loss=20, bad=False)
+    found = verdict(world, "a2a3", "g8f6")
+    assert (found["state"], found["loss"]) == ("done", loss)
+
+
 def test_mates():
-    assert [score_text(s) for s in (31997, -31998, 25, None)] == ["#3", "#-2", "+0.25", None]
+    assert [score_text(s) for s in (31997, -31998, 25, None)] == ["#3", "#-2", "+0.3", None]
 
 
 # ---- The opponent ----
@@ -300,6 +346,16 @@ def test_looking_first_is_a_miss_but_looking_after_is_not(world):
     world.history.add("help", line="b", **start)
     row = stats(world)["numbers"][0]
     assert (row["helped"], row["bad"], row["loss"]) == (1, 0, 0.5)  # 1 pawn and 0
+
+
+def test_after_a_takeback_neither_looking_nor_a_worse_move_costs_more(world):
+    start = {"color": "white", "moves": "", "position": chess.Board().epd()}
+    play(world, "a", "b1c3")
+    world.history.add("takeback", line="a", color="white", moves="")
+    world.history.add("help", line="a", **start)
+    play(world, "a", "f2f3")
+    row = stats(world)["numbers"][0]
+    assert (row["tries"], row["helped"], row["bad"], row["loss"]) == (1, 0, 0, 0.3)
 
 
 def test_blunders_are_capped_but_counted(world):
@@ -426,8 +482,8 @@ def test_opponent_replies_and_it_is_logged(ui, world):
     ui.drag("e2", "e4")
     ui.settle(2)
     assert ui.moves() == ["e2e4", "e7e5"]
-    ui.wait_text("#verdict", "1. e4: as good as the best move.")
-    ui.wait_text("#score", "+0.20")
+    ui.wait_text("#verdict", "1. e4: best move.")
+    ui.wait_text("#score", "+0.2")
     ui.page.click("#prev")  # undoes the reply and your move
     ui.settle(0)
     ui.page.click("#next")
@@ -442,7 +498,7 @@ def test_opponent_plays_on_after_a_bad_move(ui, world):
     world.popularity.add("f2f3", {"e7e5": 200})
     ui.drag("f2", "f3")
     ui.settle(2)
-    ui.wait_text("#verdict", "1. f3: 0.80 behind the best move.")
+    ui.wait_text("#verdict", "1. f3: 0.8 behind the best move.")
     assert ui.page.locator("#verdict.bad").count() == 1  # red
 
 
@@ -457,13 +513,13 @@ def test_live_progress_then_late_verdict(ui, world):
     ui.settle(4)
     ui.wait_text("#verdict", "Checking 2. a3")
     world.stockfish.progress(depth=9, best=best, best_score=30, score=5, loss=25, bad=False)
-    ui.wait_text("#search", "Depth 9: +0.05, 0.25 behind the best move")
+    ui.wait_text("#search", "Depth 9: +0.1, 0.3 behind the best move")
     world.scores.add("e2e4 c7c6 a2a3 d7d5", 40, {"e4d5": 0})
     ui.drag("e4", "d5")  # play on before it's finished
     ui.settle(6)
-    ui.wait_text("#verdict", "3. exd5: as good as the best move.")
+    ui.wait_text("#verdict", "3. exd5: best move.")
     world.stockfish.finish(depth=20, best=best, best_score=30, score=-90, loss=120, bad=True)
-    ui.wait_text("#late", "2. a3: 1.20 behind the best move.")
+    ui.wait_text("#late", "2. a3: 1.2 behind the best move.")
     ui.page.click("#late button")
     ui.settle(2)
     assert ui.moves() == ["e2e4", "c7c6"]
@@ -473,7 +529,7 @@ def test_bad_move_is_flagged_early_and_not_repeated(choosing, world):
     choosing.play("e2e4", "c7c6", "a2a3")
     best = chess.Move.from_uci("d2d4")
     world.stockfish.progress(depth=12, best=best, best_score=30, score=-100, loss=130, bad=True)
-    choosing.wait_text("#verdict", "2. a3: 1.30 behind the best move so far.")
+    choosing.wait_text("#verdict", "2. a3: 1.3 behind the best move so far.")
     assert choosing.page.locator("#verdict.bad").count() == 1
     choosing.play("d7d5", "e4d5")
     choosing.wait_text("#verdict", "Checking 3. exd5")
@@ -497,7 +553,7 @@ def test_show_good_moves(ui, world):
     ui.page.click("#good")
     ui.page.wait_for_function("good?.done")
     texts = ui.page.locator("#overlay .label.good text").all_text_contents()
-    assert texts == ["+0.20", "+0.18", "+0.15", "-0.05"]
+    assert texts == ["best", "best", "best", "-0.3"]
     assert len(world.events("help")) == 1
     line = ui.page.locator("#overlay .arrow.good line").first
     assert line.get_attribute("y1") == "6.5"
@@ -527,7 +583,7 @@ def test_choose_opponent_move(choosing, world):
     choosing.play("e2e4")
     choosing.page.wait_for_function("options.length > 0")
     texts = choosing.page.locator("#options button").all_text_contents()
-    assert texts == ["e5 +0.20 · 75%", "c5 +0.30 · 0%", "Nc6 ? · 25%"]
+    assert texts == ["e5 +0.2 · 75%", "c5 +0.3 · 0%", "Nc6 ? · 25%"]
     choosing.page.locator("#overlay .label").first.click()
     choosing.settle(2)
     assert choosing.moves() == ["e2e4", "e7e5"]

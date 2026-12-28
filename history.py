@@ -12,8 +12,8 @@ Every event has `t` (UTC time) and `type`:
   help      "Show good moves" was clicked
   new       "New game" was clicked
   n         N was changed, to `n`
-  verdict   how good a move is, once per position and move. `loss` is in
-            centipawns, and `at_least` means it could be worse.
+  verdict   how good a move is. `loss` is in centipawns, and `at_least` means it
+            could be worse. If a position and move has several, the last counts.
 All but verdicts have `line`, which identifies the game, `color` (yours) and
 `moves`, in computer notation. For a move, `moves` includes it.
 """
@@ -24,6 +24,8 @@ from collections import defaultdict
 from datetime import datetime, timezone
 
 import chess
+
+from judging import round_score
 
 PLAYED = ("move", "takeback", "redo", "help", "new", "n")
 
@@ -151,7 +153,7 @@ def statistics(history, good, rules, typical, color=None):
         if item["helped"]:
             item["cost"] = rules["helped"]
         elif verdict:
-            item["loss"] = verdict["loss"] / 100
+            item["loss"] = round_score(verdict["loss"]) / 100
             item["cost"] = min(item["loss"], rules["cap"])
         else:
             waiting += 1

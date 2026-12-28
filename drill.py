@@ -137,9 +137,9 @@ def create_app(config, judge, opponent, history, typical, settings_file):
         board = read_moves(request.get_json()["moves"])
         moves, done, depth, error = judge.list_good(board)
         return jsonify({
-            "moves": [{"uci": move.uci(), "san": board.san(move), "score": score_text(score)}
-                      for move, score in moves.items()],
-            "done": done, "depth": depth, "error": error})
+            "moves": [{"uci": move.uci(), "san": board.san(move), "loss": loss / 100}
+                      for move, loss in moves.items()],
+            "score": score_text(judge.listing_score(board)), "done": done, "depth": depth, "error": error})
 
     @app.get("/api/stats")
     def stats():

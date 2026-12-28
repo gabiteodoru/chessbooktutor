@@ -29,6 +29,7 @@ class Search:
         self.progress = None
         self.done = False
         self.error = None
+        self.deeper = False  # use the limits for settling a disagreement
         self.lock = threading.Lock()
         self._stopping = False
         self._running = []
@@ -138,6 +139,8 @@ class Stockfish:
     def __init__(self, config):
         self.config = config
         self.limit = chess.engine.Limit(depth=config["depth"], time=config["seconds"])
+        self.deeper_limit = chess.engine.Limit(
+            depth=config["deeper_depth"], time=config["deeper_seconds"])
         self.waiting = []  # (search, function to call when done); the last runs first
         self.current = None
         self.engines = []
@@ -211,11 +214,12 @@ class Stockfish:
                 search, on_done = self.waiting.pop()
                 search.reset()
                 self.current = search
+            limit = self.deeper_limit if search.deeper else self.limit
             try:
                 while len(self.engines) < 2:
                     self.engines.append(
                         self._start(self.config["threads"], self.config["hash_mb"]))
-                search.run(self.engines, self.limit)
+                search.run(self.engines, limit)
             except Exception as error:
                 if self.closed:
                     return
@@ -227,7 +231,7 @@ class Stockfish:
                 self.current = None
                 if self.closed:
                     return
-                finished = search.progress and search.progress["depth"] >= self.limit.depth
+                finished = search.progress and search.progress["depth"] >= limit.depth
                 if search._stopping and not search.error and not finished:
                     # Interrupted: goes just below the search that replaced it.
                     self.waiting.insert(max(0, len(self.waiting) - 1), (search, on_done))
