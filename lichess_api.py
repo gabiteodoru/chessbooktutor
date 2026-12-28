@@ -23,6 +23,11 @@ def cache_key(kind, params, position):
     return kind, json.dumps(params, sort_keys=True), position
 
 
+def error_text(resp):
+    """What Lichess said, without HTML tags."""
+    return " ".join(re.sub(r"<[^>]*>", " ", resp.text).split())[:200]
+
+
 class Lichess:
     def __init__(self, config=None, attempts=3):
         self.config = config  # builder settings; only games() needs them
@@ -51,9 +56,8 @@ class Lichess:
             if resp.status_code != 429:
                 break
             moves = board.root().variation_san(board.move_stack) or "(start)"
-            message = " ".join(re.sub(r"<[^>]*>", " ", resp.text).split())  # drop HTML tags
             print(f"HTTP 429 for {kind} after {moves} "
-                  f"(attempt {attempt} of {self.attempts}), from {url}: {message[:200]!r}")
+                  f"(attempt {attempt} of {self.attempts}), from {url}: {error_text(resp)!r}")
             if attempt < self.attempts:
                 print("Waiting 60s...")
                 time.sleep(60)

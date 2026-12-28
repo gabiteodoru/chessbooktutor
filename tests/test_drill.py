@@ -99,10 +99,7 @@ class FakeResponse:
     def __init__(self, status=200, moves=()):
         self.status_code = status
         self.moves = [{"uci": uci, "white": count, "draws": 0, "black": 0} for uci, count in moves]
-
-    def raise_for_status(self):
-        if self.status_code >= 400:
-            raise RuntimeError(f"HTTP {self.status_code}")
+        self.text = "<h1>Fake Lichess</h1>\n<p>Slow down</p>"
 
     def json(self):
         return {"moves": self.moves}
@@ -176,13 +173,30 @@ def test_loss_is_from_the_movers_side(world):
     assert verdict(world, "e2e4", "a7a6")["loss"] == 0.6
 
 
-def test_unlisted_move_is_bad_at_once_and_stockfish_finds_how_bad(world):
+@pytest.mark.parametrize("score, loss, level", [(-150, 170, "bad"), (10, 10, "good")])
+def test_unlisted_move_is_not_called_bad_until_stockfish_says_so(world, score, loss, level):
     found = verdict(world, "", "h2h4")
-    assert (found["state"], found["level"], found["at_least"]) == ("checking", "bad", True)
-    world.stockfish.finish(depth=20, best=chess.Move.from_uci("e2e4"), best_score=20,
-                           score=-150, loss=170, bad=True)
+    assert (found["state"], found["level"], found["loss"]) == ("checking", None, None)
+    result = {"best": chess.Move.from_uci("e2e4"), "best_score": 20, "score": score, "loss": loss}
+    world.stockfish.progress(depth=8, bad=False, **result)
+    found = verdict(world, "", "h2h4")  # updates live
+    assert (found["level"], found["depth"], found["loss"]) == (None, 8, loss / 100)
+    world.stockfish.finish(depth=20, bad=level == "bad", **result)
     found = verdict(world, "", "h2h4")
-    assert (found["state"], found["level"], found["loss"]) == ("done", "bad", 1.7)
+    assert (found["state"], found["level"], found["loss"]) == ("done", level, loss / 100)
+    # The arrows agree with the verdict.
+    top = {move.uci(): loss for move, loss in world.judge.list_top(chess.Board())[0].items()}
+    assert top.get("h2h4") == (loss if level == "good" else None)
+    assert top["f2f3"] == 80  # bad, but listed
+
+
+def test_old_guesses_are_checked_again(world):
+    play(world, "a", "h2h4")
+    world.history.add_verdict({"position": chess.Board().epd(), "move": "h2h4", "loss": 80,
+                               "at_least": True, "depth": 20, "source": "Lichess"})
+    world.build()  # as after a restart
+    assert world.history.unjudged() == [(chess.Board().epd(), "h2h4")]
+    assert verdict(world, "", "h2h4")["state"] == "checking"
 
 
 @pytest.mark.parametrize("loss, level", [(34, "good"), (35, "bad")])
@@ -212,18 +226,21 @@ def test_shallow_scores_are_not_trusted(world):
     assert verdict(world, "a2a3", "a7a5")["level"] is None
 
 
-def good_after_a3(world):
-    moves, done, *_ = world.judge.list_good(after("a2a3"))
+def top_after_a3(world):
+    moves, done, *_ = world.judge.list_top(after("a2a3"))
     return {move.uci(): loss for move, loss in moves.items()}, done
 
 
 @pytest.mark.parametrize("depth", [20, 15])  # 15 is too shallow to be used later
-def test_good_moves_match_verdicts_once_the_search_is_done(world, depth):
+def test_top_moves_match_verdicts_once_the_search_is_done(world, depth):
     world.scores.add("a2a3", 48, {"e7e5": 0, "d7d5": 10})  # too short to be complete
-    assert good_after_a3(world) == ({"e7e5": 0, "d7d5": 10}, False)
+    assert top_after_a3(world) == ({"e7e5": 0, "d7d5": 10}, False)
+    # Falling far behind at one depth doesn't remove a move.
+    world.stockfish.progress(depth=9, scores=as_moves({"e7e5": 0, "d7d5": 50, "g8f6": 90}))
+    assert top_after_a3(world) == ({"e7e5": 0, "d7d5": 50, "g8f6": 90}, False)
     # Stockfish scores everything higher, which isn't a disagreement.
     world.stockfish.finish(depth=depth, scores=as_moves({"d7d5": 40, "e7e5": 50, "g8f6": 60}))
-    assert good_after_a3(world) == ({"e7e5": 0, "d7d5": 10, "g8f6": 20}, True)
+    assert top_after_a3(world) == ({"e7e5": 0, "d7d5": 10, "g8f6": 20}, True)
     assert not world.stockfish.searches
     assert verdict(world, "a2a3", "d7d5")["loss"] == 0.1
 
@@ -231,13 +248,15 @@ def test_good_moves_match_verdicts_once_the_search_is_done(world, depth):
 def test_listing_that_disagrees_is_settled_by_a_deeper_search(world):
     world.scores.add("a2a3", 48, {"e7e5": 0, "d7d5": 10})
     assert verdict(world, "a2a3", "d7d5")["loss"] == 0.1
-    good_after_a3(world)
+    top_after_a3(world)
     world.stockfish.finish(depth=20, scores=as_moves({"e7e5": 0, "g8f6": 10, "d7d5": 50}))
     assert world.stockfish.searches[-1][0].deeper
-    assert good_after_a3(world)[1] is False
+    world.stockfish.progress(depth=2, scores=as_moves({"g8f6": 0, "h7h6": 10, "a7a6": 20}))
+    # Still the first search's moves.
+    assert top_after_a3(world) == ({"e7e5": 0, "g8f6": 10, "d7d5": 50}, False)
     world.stockfish.finish(depth=25, scores=as_moves({"e7e5": 0, "g8f6": 10, "d7d5": 60}))
     assert not world.stockfish.searches
-    assert good_after_a3(world) == ({"e7e5": 0, "g8f6": 10}, True)
+    assert top_after_a3(world) == ({"e7e5": 0, "g8f6": 10, "d7d5": 60}, True)
     world.build()  # as after a restart
     found = verdict(world, "a2a3", "d7d5")  # replaces the earlier verdict
     assert (found["level"], found["loss"]) == ("bad", 0.6)
@@ -282,13 +301,14 @@ def test_explorer_is_asked_once_when_games_are_few(world):
     assert world.session.calls == 1
 
 
-def test_without_the_explorer(world):
+def test_without_the_explorer(world, capsys):
     board = after("e2e4")
     world.popularity.add("e2e4", {"b8c6": 30})  # enough to use
     assert world.opponent.pick(board)[1] == "popular"
     world.popularity.add("e2e4", {"b8c6": 5})  # too few, so good moves
     assert world.opponent.pick(board)[1] == "good"
     assert world.session.calls == 1  # no more requests for a while after a 429
+    assert "HTTP 429: 'Fake Lichess Slow down'" in capsys.readouterr().out
 
 
 def test_slow_explorer_is_not_waited_for_but_is_saved(world):
@@ -515,6 +535,7 @@ def test_live_progress_then_late_verdict(ui, world):
     world.stockfish.progress(depth=9, best=best, best_score=30, score=5, loss=25, bad=False)
     ui.wait_text("#search", "Depth 9: +0.1, 0.3 behind the best move")
     world.scores.add("e2e4 c7c6 a2a3 d7d5", 40, {"e4d5": 0})
+    world.scores.add("e2e4 c7c6 a2a3 d7d5 e4d5 c6d5", 40, {"d2d4": 0})
     ui.drag("e4", "d5")  # play on before it's finished
     ui.settle(6)
     ui.wait_text("#verdict", "3. exd5: best move.")
@@ -549,13 +570,13 @@ def test_opponent_without_moves_reports_it_and_lets_you_move(ui):
     assert ui.moves() == ["a2a3", "e7e5"]
 
 
-def test_show_good_moves(ui, world):
-    ui.page.click("#good")
-    ui.page.wait_for_function("good?.done")
-    texts = ui.page.locator("#overlay .label.good text").all_text_contents()
-    assert texts == ["best", "best", "best", "-0.3"]
+def test_show_top_moves(ui, world):
+    ui.page.click("#top")
+    ui.page.wait_for_function("best?.done")
+    texts = ui.page.locator("#overlay .label text").all_text_contents()
+    assert texts == ["0", "0", "0", "-0.3", "-0.8"]
     assert len(world.events("help")) == 1
-    line = ui.page.locator("#overlay .arrow.good line").first
+    line = ui.page.locator("#overlay .arrow line").first
     assert line.get_attribute("y1") == "6.5"
     # The overlay has to sit exactly on the squares.
     square = ui.page.locator("#board .square-a8").bounding_box()
@@ -567,15 +588,33 @@ def test_show_good_moves(ui, world):
     assert ui.page.locator("#overlay .label").count() == 0
 
 
-def test_show_good_moves_with_stockfish(ui, world):
+def test_show_top_moves_with_stockfish(ui, world):
     ui.page.check("#choose")
     ui.play("e2e4", "a7a6")
-    ui.page.click("#good")
-    ui.wait_text("#turn", "Looking for good moves")
+    ui.page.click("#top")
+    ui.wait_text("#turn", "Looking for top moves")
     ui.page.wait_for_timeout(200)
     world.stockfish.finish(depth=20, scores=as_moves({"d2d4": 60, "g1f3": 50, "a2a3": 10}))
-    ui.page.wait_for_function("good?.done")
-    assert ui.page.locator("#overlay .label.good").count() == 2
+    ui.page.wait_for_function("best?.done")
+    assert ui.page.locator("#overlay .label").count() == 3
+
+
+def test_arrow_colors(ui):
+    colors = ui.page.evaluate("[0, 0.1, 0.2, 0.3, 0.4, 0.7, 1, 3, null].map(lossColor)")
+    assert colors[:4] == ui.page.evaluate("GREENS")
+    assert colors[4:] == ["hsl(20 100% 46%)", "hsl(10 100% 44%)", "hsl(0 100% 42%)",
+                          "hsl(0 100% 42%)", "#6b7280"]
+
+
+def test_opponent_losses_as_white(world):
+    world.popularity.add("", {"e2e4": 100, "f2f3": 60, "h2h4": 50, "a2a4": 40})
+    # Neither is in the list of White's moves. h4 is good by its own score.
+    world.scores.add("h2h4", 40, {"e7e5": 10})
+    found = world.app.test_client().post("/api/options", json={"moves": []}).get_json()
+    losses = {option["uci"]: option["loss"] for option in found}
+    assert losses == {"e2e4": 0, "d2d4": 0, "g1f3": 0, "h2h4": 0.1, "b1c3": 0.3,
+                      "f2f3": 0.8, "a2a4": None}
+    assert found[-1]["uci"] == "a2a4"
 
 
 def test_choose_opponent_move(choosing, world):
@@ -583,11 +622,55 @@ def test_choose_opponent_move(choosing, world):
     choosing.play("e2e4")
     choosing.page.wait_for_function("options.length > 0")
     texts = choosing.page.locator("#options button").all_text_contents()
-    assert texts == ["e5 +0.2 · 75%", "c5 +0.3 · 0%", "Nc6 ? · 25%"]
+    assert texts == ["e5 0 · 75%", "c5 -0.1 · 0%", "Nc6 ? · 25%"]
+    labels = choosing.page.locator("#overlay .label text").all_text_contents()
+    assert labels == ["0", "-0.1", "?"]
     choosing.page.locator("#overlay .label").first.click()
     choosing.settle(2)
     assert choosing.moves() == ["e2e4", "e7e5"]
     assert world.events("move")[-1]["by"] == "chosen"
+
+
+def test_stockfish_scores_a_position_without_a_score(choosing, world):
+    choosing.play("a2a3")
+    choosing.wait_text("#depth", "Waiting for Stockfish")
+    choosing.page.wait_for_timeout(200)
+    # Only the check of a3, which finds the score too.
+    assert [type(search).__name__ for search, _ in world.stockfish.searches] == ["Check"]
+    world.stockfish.finish(depth=20, best=chess.Move.from_uci("e2e4"), best_score=20, score=10,
+                           loss=10, bad=False)
+    choosing.wait_text("#score", "+0.1")
+    choosing.play("h7h6")
+    choosing.page.wait_for_function("scoring")
+    choosing.page.wait_for_timeout(200)
+    world.stockfish.progress(depth=9, scores=as_moves({"e2e4": 60}))
+    choosing.wait_text("#depth", "depth 9")
+    assert choosing.page.text_content("#score") == "+0.6"
+    world.stockfish.finish(depth=20, scores=as_moves({"e2e4": 50}))
+    choosing.page.wait_for_function("!scoring")
+    assert choosing.page.text_content("#score") == "+0.5"
+    assert not world.stockfish.searches
+    world.build()  # as after a restart
+    assert world.judge.position_score(after("a2a3", "h7h6")) == (50, 20)
+
+
+def test_scoring_reports_errors_and_can_be_tried_again(world):
+    board = after("a2a3", "h7h6")
+    assert world.judge.find_score(board) == (None, None, False, None)
+    world.stockfish.finish(error="crashed")
+    assert world.judge.find_score(board) == (None, None, True, "crashed")
+    assert world.judge.find_score(board) == (None, None, False, None)
+    assert len(world.stockfish.searches) == 1
+
+
+def test_opponents_last_move_is_described(choosing, world):
+    world.popularity.add("e2e4", {"e7e5": 150, "c7c5": 50})
+    choosing.play("e2e4")
+    assert choosing.page.text_content("#last-move") == ""
+    choosing.play("c7c5")
+    choosing.wait_text("#last-move", "1... c5: -0.1, played 25% of the time")
+    choosing.play("a2a3", "a7a6")  # nothing is known about this one
+    choosing.wait_text("#last-move", "2... a6: no score, too few games")
 
 
 def test_new_game_turns_green_at_n_and_settings_are_kept(ui, world):

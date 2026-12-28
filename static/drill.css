@@ -19,8 +19,7 @@ main {
 #overlay { position: absolute; z-index: 10; pointer-events: none; }
 #overlay .last { fill: #ffe600; opacity: 0.25; }
 #overlay .arrow { opacity: 0.8; }
-#overlay .good { --arrow: #15803d; }
-#overlay .option { --arrow: #1d4ed8; }
+/* drill.js sets --arrow, from how good the move is. */
 #overlay line { stroke: var(--arrow); stroke-width: 0.14; }
 #overlay polygon, #overlay .label rect { fill: var(--arrow); }
 #overlay .label { pointer-events: auto; cursor: pointer; }
@@ -37,6 +36,7 @@ main {
 /* Room for every line, so the buttons below don't move. */
 #status { min-height: 7.5em; }
 #status p { margin: 0; }
+#last-move { min-height: 1.5em; } /* so "Your move." doesn't jump when it's filled in */
 #search { color: #666; font-variant-numeric: tabular-nums; }
 .good { color: #15803d; }
 .bad { color: #b91c1c; }

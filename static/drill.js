@@ -11,7 +11,9 @@ let told = new Set(); // plies of bad moves you've already been told about
 let overAt = null; // ply at which the game ended, if it did
 let position = null; // server's answer for the current position; null while loading
 let options = []; // the opponent's possible moves, when you choose them
-let good = null; // answer to "Show good moves" for this position
+let best = null; // answer to "Show top moves" for this position
+let scoring = false; // whether Stockfish is finding this position's score
+let theirs = null; // how bad and popular the opponent's last move was, on your turn
 let problem = ""; // what went wrong, if something did
 let replyFailed = false; // the computer couldn't move, so you can
 let version = 0; // goes up on every change, so late answers can be ignored
@@ -75,7 +77,9 @@ async function refresh() {
   clearTimeout(replyTimer);
   position = null;
   options = [];
-  good = null;
+  best = null;
+  scoring = false;
+  theirs = null;
   problem = "";
   replyFailed = false;
   draw();
@@ -88,6 +92,14 @@ async function refresh() {
     if (answer.over) overAt = ply;
     board.position(answer.fen);
     draw();
+    // Not if the computer is about to move, since this position will be gone.
+    if (!answer.score && !computerMovesAt(ply)) findScore();
+    if (isMine(ply) && ply > 0) {
+      const found = await request("/api/last", { moves: here });
+      if (mine !== version) return;
+      theirs = found;
+      draw();
+    }
     if (answer.over || isMine(ply)) return;
     if (isRandom()) {
       const reply = await request("/api/reply", { moves: here });
@@ -186,25 +198,47 @@ async function updateChecks() {
   }
 }
 
-// List the good moves here, and keep asking while Stockfish is working.
-async function showGood() {
+// Have Stockfish score this position, and keep asking while it's working.
+async function findScore() {
   const mine = version;
-  good = { moves: [], done: false };
+  scoring = true;
+  draw();
+  while (mine === version) {
+    let answer;
+    try {
+      answer = await request("/api/score", { moves: moves.slice(0, ply) });
+    } catch (error) {
+      answer = { done: true, error: describeError(error) };
+    }
+    if (mine !== version) return;
+    if (answer.score) Object.assign(position, { score: answer.score, depth: answer.depth });
+    if (answer.error) problem = `Couldn't score this position. ${answer.error}`;
+    scoring = !answer.done;
+    draw();
+    if (!scoring) return;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+}
+
+// List the best moves here, and keep asking while Stockfish is working.
+async function showTop() {
+  const mine = version;
+  best = { moves: [], done: false };
   draw();
   await log("help");
   while (mine === version) {
     try {
-      const answer = await request("/api/good", { moves: moves.slice(0, ply) });
+      const answer = await request("/api/top", { moves: moves.slice(0, ply) });
       if (mine !== version) return;
-      good = answer;
+      best = answer;
       problem = answer.error ? `Stockfish failed: ${answer.error}` : problem;
     } catch (error) {
       if (mine !== version) return;
       problem = describeError(error);
-      good = { moves: [], done: true };
+      best = { moves: [], done: true };
     }
     draw();
-    if (good.done) return;
+    if (best.done) return;
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
 }
@@ -218,7 +252,7 @@ function draw() {
   $id("prev").disabled = stepTarget(-1) === null;
   $id("next").disabled = stepTarget(1) === null;
   $id("copy").disabled = !position || ply === 0;
-  $id("good").disabled = !position || !isMine(ply) || Boolean(position.over) || Boolean(good);
+  $id("top").disabled = !position || !isMine(ply) || Boolean(position.over) || Boolean(best);
   $id("new").classList.toggle("ready", myMovesPlayed() >= n);
   $id("n").textContent = n;
   $id("n-down").disabled = n <= 1;
@@ -246,7 +280,7 @@ const moveName = (at) =>
 function describeLoss(check) {
   if (check.loss === null) return "";
   if (check.loss < 0.05) return "best move";
-  return `${check.at_least ? "at least " : ""}${check.loss.toFixed(1)} behind the best move`;
+  return `${check.loss.toFixed(1)} behind the best move`;
 }
 
 // The verdict on one of your moves, as text.
@@ -258,6 +292,16 @@ function describeCheck(at) {
   return `${name}: ${describeLoss(check)}${check.state === "checking" ? " so far" : ""}.`;
 }
 
+// The opponent's last move, e.g. "1... c5: -0.1, played 16% of the time", with the
+// number colored like the arrows.
+function describeTheirs() {
+  const { loss, share } = theirs;
+  const number = text("span", loss === null ? "no score" : lossLabel(loss));
+  number.style.color = lossColor(loss);
+  return [`${moveName(ply - 1)}: `, number,
+    share === null ? ", too few games to tell how popular" : `, played ${formatShare(share)} of the time`];
+}
+
 function drawStatus() {
   // Your last move on the board, and how it's going if Stockfish is on it.
   let last = ply - 1;
@@ -266,9 +310,9 @@ function drawStatus() {
 
   // Right after your move, Stockfish's latest score is for this position.
   const live = last === ply - 1 ? check?.score : null;
-  const score = position?.score ?? live ?? good?.score;
-  $id("score").textContent = !position ? "…" : score ?? "No score";
-  $id("depth").textContent = !position || !score ? ""
+  const score = position?.score ?? live ?? best?.score;
+  $id("score").textContent = !position ? "…" : score ?? (scoring ? "…" : "No score");
+  $id("depth").textContent = !position ? "" : !score ? (scoring ? "Waiting for Stockfish" : "")
     : `White's view${position.depth ? `, depth ${position.depth}` : ""}`;
 
   $id("verdict").textContent = check ? describeCheck(last) : "";
@@ -281,11 +325,12 @@ function drawStatus() {
   const parts = [problem];
   if (position?.over) parts.push(`Game over: ${position.over}.`);
   else if (position) parts.push(isMine(ply) ? "Your move." : "Opponent to move.");
-  if (good) {
-    if (!good.done) parts.push(`Looking for good moves${good.depth ? `, depth ${good.depth}` : ""}…`);
-    else if (!good.moves.length) parts.push("No good moves found.");
+  if (best) {
+    if (!best.done) parts.push(`Looking for top moves${best.depth ? `, depth ${best.depth}` : ""}…`);
+    else if (!best.moves.length) parts.push("No top moves found.");
   }
   $id("turn").textContent = parts.filter(Boolean).join(" ");
+  $id("last-move").replaceChildren(...(theirs ? describeTheirs() : []));
 
   // Earlier moves that turned out to be bad after you'd played on.
   const late = [];
@@ -322,7 +367,7 @@ function drawMoves() {
   $id("options").replaceChildren(...options.map((option) => {
     const button = document.createElement("button");
     const share = option.share === null ? "" : ` · ${formatShare(option.share)}`;
-    button.textContent = `${option.san} ${option.score ?? "?"}${share}`;
+    button.textContent = `${option.san} ${lossLabel(option.loss)}${share}`;
     button.onclick = () => play(option.uci);
     return button;
   }));
@@ -346,14 +391,34 @@ function centre(square) {
   return myColor() === "white" ? [file + 0.5, 7.5 - rank] : [7.5 - file, rank + 0.5];
 }
 
+// Losses are for the player to move, whichever color that is. They're shown as
+// the difference from the best move, so the best is 0 and the rest are negative.
+function lossLabel(loss) {
+  if (loss === null) return "?";
+  return loss < 0.05 ? "0" : `-${loss.toFixed(1)}`;
+}
+
+const GREENS = ["#00a63e", "#0b8035", "#0c602a", "#0b431f"]; // 0, -0.1, -0.2, -0.3
+
+// Good moves get darker green as they get worse. Bad ones go from reddish orange
+// at -0.4 to full red at -1.0 and beyond.
+function lossColor(loss) {
+  if (loss === null) return "#6b7280";
+  const tenths = Math.round(loss * 10);
+  if (tenths < GREENS.length) return GREENS[tenths];
+  const badness = Math.min(1, (tenths - 4) / 6);
+  return `hsl(${20 * (1 - badness)} 100% ${46 - 4 * badness}%)`;
+}
+
 let labels = []; // centres of the labels drawn so far
 
-function drawArrow(uci, kind, label) {
+function drawArrow({ uci, loss }) {
+  const style = `--arrow: ${lossColor(loss)}`;
   const [x1, y1] = centre(uci.slice(0, 2));
   const [x2, y2] = centre(uci.slice(2, 4));
   const length = Math.hypot(x2 - x1, y2 - y1);
   const [dx, dy] = [(x2 - x1) / length, (y2 - y1) / length];
-  const group = svg("g", { class: `arrow ${kind}` }, $id("overlay"));
+  const group = svg("g", { class: "arrow", style }, $id("overlay"));
   $id("overlay").insertBefore(group, $id("overlay").querySelector(".label")); // keep labels on top
   const [bx, by] = [x2 - dx * 0.35, y2 - dy * 0.35]; // base of the arrowhead
   svg("line", { x1, y1, x2: bx, y2: by }, group);
@@ -367,19 +432,16 @@ function drawArrow(uci, kind, label) {
     [cx, cy] = [x2 - dx * back, y2 - dy * back];
   }
   labels.push([cx, cy]);
-  const badge = svg("g", { class: `label ${kind}` }, $id("overlay"));
+  const badge = svg("g", { class: "label", style }, $id("overlay"));
   svg("rect", { x: cx - 0.36, y: cy - 0.18, width: 0.72, height: 0.36, rx: 0.18 }, badge);
-  svg("text", { x: cx, y: cy }, badge).textContent = label;
+  svg("text", { x: cx, y: cy }, badge).textContent = lossLabel(loss);
   badge.addEventListener("click", () => play(uci));
 }
 
 let drawnOverlay = "";
 
 function drawOverlay() {
-  const arrows = [
-    ...options.map((option) => [option, "option"]),
-    ...(good?.moves ?? []).map((move) => [move, "good"]),
-  ];
+  const arrows = [...options, ...(best?.moves ?? [])];
   const last = ply > 0 ? moves[ply - 1] : "";
   // Only redraw when something changed, so that a click isn't lost.
   const key = JSON.stringify([last, myColor(), arrows]);
@@ -393,11 +455,7 @@ function drawOverlay() {
       svg("rect", { class: "last", x: x - 0.5, y: y - 0.5, width: 1, height: 1 }, $id("overlay"));
     }
   }
-  // Good moves show how far behind the best they are, like verdicts.
-  const lossLabel = (loss) => (loss < 0.05 ? "best" : `-${loss.toFixed(1)}`);
-  for (const [move, kind] of arrows) {
-    drawArrow(move.uci, kind, kind === "good" ? lossLabel(move.loss) : move.score ?? "?");
-  }
+  arrows.forEach(drawArrow);
 }
 
 // Line the overlay up with the squares, inside chessboard.js's border.
@@ -513,7 +571,7 @@ async function start() {
   $id("next").onclick = () => step(1);
   $id("new").onclick = clickNew;
   $id("copy").onclick = copyMoves;
-  $id("good").onclick = showGood;
+  $id("top").onclick = showTop;
   $id("n-down").onclick = () => setN(n - 1);
   $id("n-up").onclick = () => setN(n + 1);
   for (const color of ["white", "black"]) {

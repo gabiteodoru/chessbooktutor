@@ -52,7 +52,8 @@ class Search:
                 if self._stopping:
                     analysis.stop()
             for info in analysis:
-                if ("score" in info and "pv" in info and "depth" in info
+                # An interrupted search can report a line without any moves.
+                if ("score" in info and info.get("pv") and "depth" in info
                         and not info.get("lowerbound") and not info.get("upperbound")):
                     on_info(info)
 

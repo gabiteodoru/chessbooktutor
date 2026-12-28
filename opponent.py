@@ -6,7 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 
 from judging import get_losses
-from lichess_api import GAMES_URL, Lichess, cache_key
+from lichess_api import GAMES_URL, Lichess, cache_key, error_text
 
 PAUSE = 60  # seconds without explorer requests after being rate limited
 
@@ -60,7 +60,8 @@ class Explorer:
                 GAMES_URL, params={"fen": f"{position} 0 1", **self.params}, timeout=30)
             if response.status_code == 429:
                 self.paused_until = time.monotonic() + PAUSE
-            response.raise_for_status()
+            if response.status_code >= 400:
+                raise RuntimeError(f"HTTP {response.status_code}: {error_text(response)!r}")
             found = self._counts(response.json())
             self.live.add_games(position, self.filters, found)
             return found

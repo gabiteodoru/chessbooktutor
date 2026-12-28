@@ -9,6 +9,7 @@ Settings are in drill_config.toml. See the README for how it works.
 """
 
 import json
+import logging
 import tomllib
 
 import chess
@@ -70,6 +71,31 @@ def create_app(config, judge, opponent, history, typical, settings_file):
         history.add(kind, **details)
         return jsonify({})
 
+    def saved_score(board):
+        """(score, depth) of a position, or (None, None)."""
+        score, depth = judge.position_score(board)
+        if score is None and board.move_stack:
+            move = board.pop()
+            score, depth = judge.move_score(board, move)
+            board.push(move)
+        return score, depth
+
+    @app.post("/api/score")
+    def score():
+        """Get a score from Stockfish if there's none. Ask again until it's done."""
+        board = read_moves(request.get_json()["moves"])
+        found, depth = saved_score(board)
+        done, error = found is not None, None
+        if not done:
+            # Your last move is checked first. If it's the last move on the board, that
+            # check finds this score too.
+            before = board.copy()
+            checking = any(judge.is_checking(before, before.pop())
+                           for _ in range(min(2, len(board.move_stack))))
+            if not checking:
+                found, depth, done, error = judge.find_score(board)
+        return jsonify({"score": score_text(found), "depth": depth, "done": done, "error": error})
+
     @app.post("/api/position")
     def position():
         board = read_moves(request.get_json()["moves"])
@@ -80,11 +106,7 @@ def create_app(config, judge, opponent, history, typical, settings_file):
         if outcome:
             score, depth = outcome.result(), None
         else:
-            score, depth = judge.position_score(board)
-            if score is None and board.move_stack:
-                move = board.pop()
-                score, depth = judge.move_score(board, move)
-                board.push(move)
+            score, depth = saved_score(board)
             score = score_text(score)
         return jsonify({
             "fen": board.fen(),
@@ -117,25 +139,39 @@ def create_app(config, judge, opponent, history, typical, settings_file):
             return jsonify({"error": str(error)}), 503
         return jsonify({"uci": move.uci(), "by": by})
 
+    def describe(board, move, played, total):
+        """How bad and how popular a move is, with None for what isn't known."""
+        loss = judge.shown_loss(board, move)
+        return {"uci": move.uci(), "san": board.san(move),
+                "loss": None if loss is None else loss / 100,
+                "share": played / total if total else None}
+
+    @app.post("/api/last")
+    def last():
+        """Describe the last move. Separate from the position, since the opening
+        explorer can take a while."""
+        board = read_moves(request.get_json()["moves"])
+        move = board.pop()
+        popular = opponent.popular(board)
+        return jsonify(describe(board, move, popular.get(move, 0), sum(popular.values())))
+
     @app.post("/api/options")
     def options():
         """The moves the opponent could play, their best first."""
         board = read_moves(request.get_json()["moves"])
-        sign = -1 if board.turn == chess.WHITE else 1
         found = []
         for move, played, total in opponent.options(board):
-            score, _ = judge.move_score(board, move)
-            found.append(((score is None, sign * (score or 0), -played), {
-                "uci": move.uci(), "san": board.san(move), "score": score_text(score),
-                "share": played / total if total else None}))
+            option = describe(board, move, played, total)
+            loss = option["loss"]
+            found.append(((loss is None, loss or 0, -played), option))
         found.sort(key=lambda item: item[0])
         return jsonify([option for _, option in found])
 
-    @app.post("/api/good")
-    def good():
-        """Every good move here. Ask again until it's done."""
+    @app.post("/api/top")
+    def top():
+        """The best moves here, good or not. Ask again until it's done."""
         board = read_moves(request.get_json()["moves"])
-        moves, done, depth, error = judge.list_good(board)
+        moves, done, depth, error = judge.list_top(board)
         return jsonify({
             "moves": [{"uci": move.uci(), "san": board.san(move), "loss": loss / 100}
                       for move, loss in moves.items()],
@@ -162,6 +198,8 @@ def main():
     # Finish checks that were still running when the app was last closed.
     for position, uci in history.unjudged():
         judge.verdict(chess.Board(f"{position} 0 1"), chess.Move.from_uci(uci))
+    # Don't print every request. Errors are still shown.
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
     print(f"Open http://localhost:{config['port']}")
     try:
         app.run(port=config["port"])

@@ -9,11 +9,12 @@ Every event has `t` (UTC time) and `type`:
             by you for the opponent). `position` is the one it was played in.
   takeback  `moves` is what's left on the board, as for redo
   redo
-  help      "Show good moves" was clicked
+  help      "Show top moves" was clicked
   new       "New game" was clicked
   n         N was changed, to `n`
-  verdict   how good a move is. `loss` is in centipawns, and `at_least` means it
-            could be worse. If a position and move has several, the last counts.
+  verdict   how good a move is. `loss` is in centipawns. If a position and move
+            has several, the last counts. Old ones with `at_least` true were only
+            guesses, so they're ignored and those moves are checked again.
 All but verdicts have `line`, which identifies the game, `color` (yours) and
 `moves`, in computer notation. For a move, `moves` includes it.
 """
@@ -42,7 +43,7 @@ class History:
 
     def _remember(self, event):
         self.events.append(event)
-        if event["type"] == "verdict":
+        if event["type"] == "verdict" and not event.get("at_least"):
             self.verdicts.setdefault(event["position"], {})[event["move"]] = event
 
     def add(self, type, **details):
@@ -76,7 +77,7 @@ def first_tries(events, color=None):
 
     Each is {position, moves, move, number, helped, opponent, steered, seen}:
       number    which of your moves it was, from 1
-      helped    you looked at the good moves first
+      helped    you looked at the top moves first
       opponent  how the opponent's last move was chosen, or None
       steered   you had chosen an opponent move earlier in the line
       seen      you had moved in this position in an earlier line

@@ -21,7 +21,7 @@ Built for N from 4 up to about 6-8. For how to use the app, see [The drill app](
   - **Popular:** what players at your level (1400-1799) play, in proportion to how often. This includes popular mistakes.
   - **Good:** every move the scores index lists within 0.3 of the best, even if few people play it. Good moves found in neither source are skipped.
 - **Your good moves become opponent moves.** If you play a move that isn't in the opponent's pool and it scores within 0.3 of the best, add it to the pool. The app can then play it against you when you're on the other side.
-- **Judge each move after it's played:** first from saved scores (live cache and scores index). Stockfish runs only if they don't settle it, and never starts on a position before you've moved, unless you ask for the good moves.
+- **Judge each move after it's played:** first from saved scores (live cache and scores index). Stockfish runs only if they don't settle it. Before you've moved, it only looks at a position to find a missing score, or if you ask for the top moves.
 - **Never make the player wait.** The opponent replies straight away. A late verdict appears when it's ready, says which move it's about, and offers to go back if it was a mistake.
 - **Live cache:** save everything looked up or computed while playing, with its source and depth. A shallower result never replaces a deeper one. This also keeps verdicts the same from one day to the next.
 - **Training history is separate from the cache.** The cache can be rebuilt, but the history can't.
@@ -36,7 +36,7 @@ The numbers are settings in `drill_config.toml`.
 - **Few games:** popularity comes from local games at 1400-1799. Below 100 games, the app asks the opening explorer, at most once per action, and waits up to a second. If that fails, it uses the local games if there are at least 20, otherwise only good moves. If there are no saved good moves either, Stockfish picks one quickly.
 - **One decimal:** scores are rounded to 0.1 as they come in from Lichess or Stockfish, because finer differences are mostly noise (see [How much scores vary](#how-much-scores-vary)). Everything after that uses the rounded scores, so the colors always match the numbers shown. Files keep full precision, so this can change later, and averages in the stats still show two decimals.
   - The goal is to tell good moves from mistakes, not to find the single best move, which isn't well defined without solving chess. So differences within the noise don't matter.
-- **Green or red:** up to 0.3 behind the best is green, and anything more is red. Red means take it back, so that you don't practise positions that come after a bad move. The same 0.3 decides which moves the opponent and "Show good moves" treat as good.
+- **Green or red:** up to 0.3 behind the best is green, and anything more is red. Red means take it back, so that you don't practise positions that come after a bad move. The same 0.3 decides which moves the opponent treats as good.
 - **Stockfish's limit:** depth 20 or 10 seconds, whichever comes first. Two searches run side by side, one for the best move and one for yours, and are compared at the same depth.
 - **Calling a move bad early:** Stockfish has no error bars, so `early_margins` sets how far past 0.3 a move has to be at each depth. The current values come from only 14 positions. `uv run measure_margins.py` (5 minutes) measures them better.
 - **Small losses add up** in the stats, instead of counting as zero. A first test with `uv run small_losses.py` suggests they're real, not just noise: over 4 moves, each pawn of small losses cost about 0.9 pawns (578 lines, December 2026).
@@ -49,12 +49,12 @@ The numbers are settings in `drill_config.toml`.
 Everything is worked out from `history.jsonl`, so these rules can change without losing data.
 
 - **Your first try in each position counts, once per line.** Taking back a good move to explore costs nothing, and correcting a bad one doesn't erase it.
-- **"Show good moves" before moving counts as losing 1 pawn.** Afterwards it's free.
+- **"Show top moves" before moving counts as losing 1 pawn.** Afterwards it's free.
 - **After you've chosen an opponent move,** the rest of that line is counted separately.
 - **The main number is your total loss over your first N moves:** the average loss at each move number, from the last 50 tries, added up. Counting whole lines instead would leave out the ones you quit after a mistake.
 - **Each loss counts as at most 2 pawns,** so that one blunder can't swamp the rest. Losses over 1 pawn are also counted separately, since an average can hide them.
 - **A perfect player wouldn't score exactly 0.** Losses can't be negative, so errors in the scores only push the average up. That's why the stats show a typical player next to you, instead of a fixed target.
-- **The typical player** is simulated from moves by 1400-1799 players, against the same opponent, by `uv run typical_player.py`. The first run (237 lines) gave a total loss of 0.54 at N=4, 0.71 at N=5, 0.89 at N=6 and 1.22 at N=8. These are probably slightly low, for reasons listed in the script.
+- **The typical player** is simulated from moves by 1400-1799 players, against the same opponent, by `uv run typical_player.py`. The first run (237 lines) gave a total loss of 0.54 at N=4, 0.71 at N=5, 0.89 at N=6 and 1.22 at N=8. These are probably slightly low, because that run counted moves missing from a saved list as the smallest loss they could have. The script now uses their own scores instead, so run it again to update `typical_player.json`.
 
 ### When to move up to N+1
 
@@ -69,12 +69,14 @@ You decide. The app doesn't suggest it yet, because we don't know how far below 
 ### Rules for comparing scores
 
 - **Mix losses from different sources, not scores.** A loss is how far a move is behind the best move of the same analysis. One analysis often scores the whole position higher, and that cancels out in the loss.
-- **Each move has one loss,** from the deepest analysis that includes it. Verdicts and the "Show good moves" arrows both use it.
+- **Each move has one loss,** from the deepest analysis that includes it. Verdicts and the "Show top moves" arrows both use it, though while Stockfish is still searching, the arrows show its latest results.
 - **If a new Stockfish search and a saved analysis differ by more than 0.2** on any move's loss, search again to depth 25 (or 30 seconds). That result then counts before all others, even deeper ones, since those may come from older versions of Stockfish.
   - This can't notice an unreliable score when no saved analysis has the same move to compare it with. Running every search twice would, but costs twice the time.
 - **If the two scores come from different analyses and the loss is close to 0.3,** let Stockfish check it.
-- **If a saved list reaches past 0.3 and your move isn't on it,** it isn't a good move, though we don't know how bad it is.
-- **If your move isn't listed,** the position after it may have its own score in the index.
+- **If your move isn't on a saved list,** that doesn't make it bad, even if the list reaches past 0.3. Of 7,210 such moves that had a score of their own, 329 were within 0.3 of the best by that score (December 2026, positions popular at 1400-1799).
+  - Another analysis of the position may list it, or the position after it may have its own score. If neither settles it, Stockfish checks it.
+  - "Show top moves" still treats a list that reaches past 0.3 as complete, so it can miss a good move.
+- **"Choose opponent move" arrows** also use shallow scores and close calls, since Stockfish doesn't check those moves.
 
 ### How much scores vary
 
@@ -200,13 +202,15 @@ uv run drill.py    # then open http://localhost:5000
 
 Drag pieces to play, and the opponent replies. It needs both indexes in `data/` and Stockfish (see [Local Lichess data](#local-lichess-data)). Settings are in `drill_config.toml`. For the reasoning, see [How the drills are designed](#how-the-drills-are-designed).
 
-- **Score:** the saved score of the position, from White's point of view, or "No score" if there isn't one.
+- **Score:** the saved score of the position, from White's point of view. If there isn't one, Stockfish finds it, after it's done checking your last move, and the score updates live. The result is saved.
 - **Verdict:** how far your last move was behind the best, in green or red. If nothing saved settles it, Stockfish checks it, and you see its depth and score change live. Wait for it or play on, as you like.
+- **The opponent's last move:** on your turn, a small line above "Your move." shows how far it was behind the best and how often it's played at 1400-1799. Stockfish doesn't check it, so it can say "no score".
 - **Late verdicts:** if an earlier move turns out to be bad after you've played on, it's listed with a "Go back" button. The move list is colored by verdict too.
-- **Show good moves:** draws an arrow for every good move in this position, showing how far behind the best it is. Stockfish fills in the list if it's incomplete, listing up to 8 moves.
+- **Show top moves:** draws an arrow for each of the best moves in this position, up to 8, including bad ones. If the saved lists don't reach past 0.3 behind the best, Stockfish searches, and the arrows update live. Otherwise you see what's saved, which can be fewer than 8.
 - **Practise my first N moves:** the arrows change N. New game turns green once you've made N moves.
 - **Stats:** your loss by move number and situation, next to a typical player's, and the positions that cost you most.
-- **Choose opponent move:** shows every move the opponent might play as an arrow with its score (`?` if there's none), and as a button that adds how often it's played.
+- **Choose opponent move:** shows every move the opponent might play as an arrow, and as a button that adds how often it's played.
+- **Arrows:** the number is the difference from the best move, for whoever is to move, so the best is 0. The best move is bright green, and the green gets darker down to -0.3. From -0.4, arrows go from reddish orange to full red at -1.0 and beyond. Gray with `?` means there's no score to go by.
 - **Take back / Redo:** buttons or the left and right arrow keys. They go one player's move at a time, or two if the computer would move by itself at the first stop. They're ignored while the computer is about to reply.
 - **Copy moves:** copies the moves on the board as text, e.g. `1. e4 e5 2. Nf3`. Taken-back moves are left out.
 - Pawns always promote to a queen.
@@ -256,7 +260,7 @@ Two traps when testing or timing:
 - HTTP 429 means rate limited. Without the token, some positions kept returning 429 while popular ones (after 1. e4 or 1. d4) still worked.
   - Likely reason: Cloudflare answers popular positions from its own copies, so they never reach Lichess's limiter. The `cf-cache-status` response header shows this: `HIT` is a copy, `MISS` went to Lichess.
   - One of the failing positions (1. f3) worked when we sent the token.
-- On HTTP 429, the scripts wait 60 seconds and retry, up to 3 attempts. A limit that lasts longer than about 2 minutes therefore stops them. The drill app doesn't use this service. After a 429 from the opening explorer, it uses local data for a minute.
+- On HTTP 429, the scripts wait 60 seconds and retry, up to 3 attempts. A limit that lasts longer than about 2 minutes therefore stops them. The drill app doesn't use this service. After a 429 from the opening explorer, it prints Lichess's message and uses local data for a minute.
 - The script pauses 0.1s between requests. The full run that produced the CSV used 0.5s; 0.1s is a deliberate choice, but it hasn't been tested on a full run. If all 3 attempts fail, the script stops without changing the existing CSV.
 - A second token on the same account shares the same limit.
 - For bulk use, download the scores file (see [Local Lichess data](#local-lichess-data)).

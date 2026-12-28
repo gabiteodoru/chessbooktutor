@@ -11,9 +11,8 @@ moves as often as people at that level do, against the drill app's opponent, and
 judges them by the same rules.
 
 Differences from the app: it uses only local data, so there's no opening
-explorer or Stockfish, and moves without a saved score are left out. Those get
-common from about move 7. Moves that are worse than every listed one count as
-the smallest loss they could be, so typical losses come out slightly too low.
+explorer or Stockfish, and moves that saved scores don't settle are left out.
+Those get common from about move 7.
 """
 
 import argparse
