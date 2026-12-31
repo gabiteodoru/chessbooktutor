@@ -10,6 +10,21 @@ Practise chess openings against the moves you'll really face, judged by Stockfis
 
 This replaced an earlier approach: memorizing one chosen reply per position. `build_book.py` still works that way, but the [drill app](#the-drill-app) no longer uses its book.
 
+## Setup
+
+To run the [drill app](#the-drill-app) from a fresh clone. We've only used it on Linux (WSL).
+
+1. **Install [uv](https://docs.astral.sh/uv/getting-started/installation/).** It fetches the Python packages each script needs.
+2. **Install [Stockfish](https://stockfishchess.org/download/).** Typing `stockfish` in a terminal should start it. If it doesn't, put the full path to it as `command` in `drill_config.toml`.
+3. **Set `threads` in `drill_config.toml`** to suit your processor. Two searches run at once, so the default of 6 uses 12 threads.
+4. **Download the [scores file](#scores-file) (22.6 GB), then the [games file](#games-files) (3 GB).**
+5. **Build the [scores index](#scores-index) and the [popularity index](#popularity-index).** These took about 12 and 18 minutes with 16 threads.
+6. **Delete `history.jsonl`.** It's our own training history, and would be mixed into your stats. The app starts a new one.
+7. **Optional: add a Lichess token.** Create one [on Lichess](https://lichess.org/account/oauth/token), with no permissions ticked, and put it in `.env` as `LICHESS_TOKEN=...`. The app uses it to look up rare positions in the opening explorer. It's written to work without one, but we haven't tested that.
+8. **Start the app** with `uv run drill.py`, and open http://localhost:5000.
+
+Allow about 50 GB of free disk space, because building the scores index temporarily takes twice its final size. The app itself only needs the two indexes (about 12 GB), so you can delete `data/lichess/` once they're built, unless you want to rebuild them or run `advantage_timing.py`.
+
 ## How the drills are designed
 
 Built for N from 4 up to about 6-8. For how to use the app, see [The drill app](#the-drill-app).
@@ -25,7 +40,7 @@ Built for N from 4 up to about 6-8. For how to use the app, see [The drill app](
 - **Don't make the player wait for a verdict.** The opponent replies straight away, unless Stockfish has to find its move. A late verdict appears when it's ready, says which move it's about, and offers to go back if it was a mistake.
 - **Live cache:** save everything looked up or computed while playing, with its source and depth. A shallower result never replaces a deeper one. This also keeps verdicts the same from one day to the next.
 - **Training history is separate from the cache.** The cache can be rebuilt, but the history can't.
-- **Measure the loss itself,** in pawns behind the best move, not just whether a move was good. Report it separately for popular and good opponent moves, and for positions seen for the first time, to show whether practising one kind helps with the other.
+- **Measure each move's delta:** how many pawns it is behind the best move, not just whether it was good. It's 0 for the best move and never negative, so lower is better. Report it separately for popular and good opponent moves, and for positions seen for the first time, to show whether practising one kind helps with the other.
 - **Nudge, don't enforce.** There's no fixed end to a line: you can stop early, play past N, take moves back or change N at any time.
 
 ### Choices
@@ -39,8 +54,8 @@ The numbers are settings in `drill_config.toml`.
 - **Green or red:** up to 0.3 behind the best is green, and anything more is red. Red means take it back, so that you don't practise positions that come after a bad move. The same 0.3 decides which moves the opponent treats as good.
 - **Stockfish's limit:** depth 20 or 10 seconds, whichever comes first. Two searches run side by side, one for the best move and one for yours, and are compared at the same depth.
 - **Calling a move bad early:** Stockfish has no error bars, so `early_margins` sets how far past 0.3 a move has to be at each depth. The current values come from only 14 positions. `uv run measure_margins.py` (5 minutes) measures them better.
-- **Small losses add up** in the stats, instead of counting as zero. A first test with `uv run small_losses.py` suggests they're real, not just noise: over 4 moves, each pawn of small losses cost about 0.9 pawns (578 lines, December 2026).
-  - Only 19 of those lines lost more than 0.4 in total.
+- **Small deltas add up** in the stats, instead of counting as zero. A first test with `uv run small_losses.py` suggests they're real, not just noise: over 4 moves, each pawn of small deltas cost about 0.9 pawns (578 lines, December 2026).
+  - Only 19 of those lines had deltas adding up to more than 0.4.
   - It used saved scores of depth 30+. The app's own depth-20 checks are noisier.
   - The same scores are used on both sides of the comparison, which may push the result up.
 
@@ -51,28 +66,28 @@ Everything is worked out from `history.jsonl`, so these rules can change without
 - **Your first try in each position counts, once per line.** Taking back a good move to explore costs nothing, and correcting a bad one doesn't erase it.
 - **"Show top moves" before moving counts as losing 1 pawn.** Afterwards it's free.
 - **After you've chosen an opponent move,** the rest of that line is counted separately.
-- **The main number is your total loss over your first N moves:** the average loss at each move number, from the last 50 tries, added up. Counting whole lines instead would leave out the ones you quit after a mistake.
-- **Each loss counts as at most 2 pawns,** so that one blunder can't swamp the rest. Losses over 1 pawn are also counted separately, since an average can hide them.
-- **A perfect player wouldn't score exactly 0.** Losses can't be negative, so errors in the scores only push the average up. That's why the stats show a typical player next to you, instead of a fixed target.
-- **The typical player** is simulated from moves by 1400-1799 players, against the same opponent, by `uv run typical_player.py`. The first run (237 lines) gave a total loss of 0.54 at N=4, 0.71 at N=5, 0.89 at N=6 and 1.22 at N=8. These are probably slightly low, because that run counted moves missing from a saved list as the smallest loss they could have. The script now uses their own scores instead, so run it again to update `typical_player.json`.
+- **The main number is your total delta over your first N moves:** the average delta at each move number, from the last 50 tries, added up. Counting whole lines instead would leave out the ones you quit after a mistake.
+- **Each delta counts as at most 2 pawns,** so that one blunder can't swamp the rest. Deltas over 1 pawn are also counted separately, since an average can hide them.
+- **A perfect player wouldn't score exactly 0.** Deltas can't be negative, so errors in the scores only push the average up. That's why the stats show a typical player next to you, instead of a fixed target.
+- **The typical player** is simulated from moves by 1400-1799 players, against the same opponent, by `uv run typical_player.py`. The first run (237 lines) gave a total delta of 0.54 at N=4, 0.71 at N=5, 0.89 at N=6 and 1.22 at N=8. These are probably slightly low, because that run counted moves missing from a saved list as the smallest delta they could have. The script now uses their own scores instead, so run it again to update `typical_player.json`.
 
 ### When to move up to N+1
 
 You decide. The app doesn't suggest it yet, because we don't know how far below a typical player is good enough. After a few hundred lines, choose a rule from the real numbers. Ideas:
 
-- **Move up when your loss stops improving.**
-- **Compare it with your score changes:** how much the position's own score changed with each of your moves. Unlike losses, these can go up as well as down, so errors mostly cancel over many moves.
+- **Move up when your delta stops improving.**
+- **Compare it with your score changes:** how much the position's own score changed with each of your moves. Unlike deltas, these can go up as well as down, so errors mostly cancel over many moves.
   - The score after N moves is the starting score, plus all your changes, plus all the opponent's. Adding up only yours leaves out the opponent's mistakes.
   - Changes that go up on your own move are impossible with perfect scores, so they show how noisy the scores are.
   - The history has every move, so this can be worked out for old games too. Positions without a saved score would need Stockfish.
 
 ### Rules for comparing scores
 
-- **Mix losses from different sources, not scores.** A loss is how far a move is behind the best move of the same analysis. One analysis often scores the whole position higher, and that cancels out in the loss.
-- **Each move has one loss,** from the deepest analysis that includes it. Verdicts and the "Show top moves" arrows both use it, though while Stockfish is still searching, the arrows show its latest results.
-- **If a new Stockfish search and a saved analysis differ by more than 0.2** on any move's loss, search again to depth 25 (or 30 seconds). That result then counts before all others, even deeper ones, since those may come from older versions of Stockfish.
+- **Mix deltas from different sources, not scores.** A delta is normally measured from the best move of the same analysis. One analysis often scores the whole position higher, and that cancels out in the delta.
+- **Each move has one delta,** from the deepest analysis that includes it. Verdicts and the "Show top moves" arrows both use it, though while Stockfish is still searching, the arrows show its latest results.
+- **If a new Stockfish search and a saved analysis differ by more than 0.2** on any move's delta, search again to depth 25 (or 30 seconds). That result then counts before all others, even deeper ones, since those may come from older versions of Stockfish.
   - This can't notice an unreliable score when no saved analysis has the same move to compare it with. Running every search twice would, but costs twice the time.
-- **If the two scores come from different analyses and the loss is close to 0.3,** let Stockfish check it.
+- **If the two scores come from different analyses and the delta is close to 0.3,** let Stockfish check it.
 - **If your move isn't on a saved list,** that doesn't make it bad, even if the list reaches past 0.3. Of 7,210 such moves that had a score of their own, 329 were within 0.3 of the best by that score (December 2026, positions popular at 1400-1799).
   - Another analysis of the position may list it, or the position after it may have its own score. If neither settles it, Stockfish checks it.
   - "Show top moves" still treats a list that reaches past 0.3 as complete, so it can miss a good move.
@@ -83,13 +98,13 @@ You decide. The app doesn't suggest it yet, because we don't know how far below 
 Measured in December 2026, for the same move in the same position. This is why scores are rounded to 0.1, and why searches don't go deeper by default.
 
 - **Our Stockfish against Lichess** (34 comparisons from 16 searches made while playing):
-  - Losses: 0.05 apart typically (median), and more than 0.15 apart in 9% of cases
+  - Deltas: 0.05 apart typically (median), and more than 0.15 apart in 9% of cases
   - Scores: 0.10 apart typically, and more than 0.15 apart in 35%
-  - In 5 of the 34, the two unrounded losses were on different sides of 0.3.
-  - The sample is small, and the losses look better than they are: a move that's best in both sources counts as perfect agreement.
-- **Lichess against Lichess** (199 comparisons between saved analyses of the same positions): scores were 0.07 apart typically, and more than 0.15 apart in 21% of cases. We didn't measure losses.
-- **Our Stockfish against itself** (four runs at depth 20 after 1. e4 e6 2. d4 h6, a quiet position): each move's loss varied by 0.03 to 0.13 between runs. Sharper positions may vary more.
-- **Going deeper didn't settle it.** In one run of that position, from depth 20 to 25, Bd3 and Nc3 stayed tied for best, but other losses still jumped by up to 0.12 from one depth to the next. It took 12.6 seconds instead of 3.3, and no move changed between good and bad.
+  - In 5 of the 34, the two unrounded deltas were on different sides of 0.3.
+  - The sample is small, and the deltas look better than they are: a move that's best in both sources counts as perfect agreement.
+- **Lichess against Lichess** (199 comparisons between saved analyses of the same positions): scores were 0.07 apart typically, and more than 0.15 apart in 21% of cases. We didn't measure deltas.
+- **Our Stockfish against itself** (four runs at depth 20 after 1. e4 e6 2. d4 h6, a quiet position): each move's delta varied by 0.03 to 0.13 between runs. Sharper positions may vary more.
+- **Going deeper didn't settle it.** In one run of that position, from depth 20 to 25, Bd3 and Nc3 stayed tied for best, but other deltas still jumped by up to 0.12 from one depth to the next. It took 12.6 seconds instead of 3.3, and no move changed between good and bad.
 
 Why the same move gets different scores:
 
@@ -200,7 +215,7 @@ What to expect:
 uv run drill.py    # then open http://localhost:5000
 ```
 
-Drag pieces to play, and the opponent replies. It needs both indexes in `data/` and Stockfish (see [Local Lichess data](#local-lichess-data)). Settings are in `drill_config.toml`. For the reasoning, see [How the drills are designed](#how-the-drills-are-designed).
+Drag pieces to play, and the opponent replies. It needs both indexes in `data/` and Stockfish (see [Setup](#setup)). Settings are in `drill_config.toml`. For the reasoning, see [How the drills are designed](#how-the-drills-are-designed).
 
 - **Score:** the saved score of the position, from White's point of view. If there isn't one, Stockfish finds it, after it's done checking your last move, and the score updates live. The result is saved.
 - **Verdict:** how far your last move was behind the best, in green or red. If nothing saved settles it, Stockfish checks it, and you see its depth and score change live. Wait for it or play on, as you like.
@@ -208,7 +223,7 @@ Drag pieces to play, and the opponent replies. It needs both indexes in `data/` 
 - **Late verdicts:** if an earlier move turns out to be bad after you've played on, it's listed with a "Go back" button. The move list is colored by verdict too.
 - **Show top moves:** draws an arrow for each of the best moves in this position, up to 8, including bad ones. If the saved lists don't reach past 0.3 behind the best, Stockfish searches, and the arrows update live. Otherwise you see what's saved, which can be fewer than 8.
 - **Practise my first N moves:** the arrows change N. New game turns green once you've made N moves.
-- **Stats:** your loss by move number and situation, next to a typical player's, and the positions that cost you most.
+- **Stats:** your delta by move number and situation, next to a typical player's, and the positions that cost you most.
 - **Choose opponent move:** shows every move the opponent might play as an arrow, and as a button that adds how often it's played.
 - **Arrows:** the number is the difference from the best move, for whoever is to move, so the best is 0. The best move is bright green, and the green gets darker down to -0.3. From -0.4, arrows go from reddish orange to full red at -1.0 and beyond. Gray with `?` means there's no score to go by.
 - **Take back / Redo:** buttons or the left and right arrow keys. They go one player's move at a time, or two if the computer would move by itself at the first stop. They're ignored while the computer is about to reply.
@@ -331,12 +346,12 @@ uv run build_popularity.py    # about 18 minutes; --share 0.05 for a quick sampl
 
 ### Stockfish
 
-- Version 19 is in `~/stockfish-19/`, and the `stockfish` command runs it. The machine has 16 threads, and WSL has 11 GB of memory.
+- To install it, see [Setup](#setup). We use version 19, and took the measurements below on a machine with 16 threads and 11 GB of memory.
 - Unlike the saved scores, it can list as many moves as you ask for in any position (`MultiPV`).
 - **Results vary between runs** when it uses several threads. In one position, h3 scored +0.30 in one search and +0.60 in another, both at depth 19. The scores there only settled from about depth 26, after more than a minute.
 - **Speed:** with two searches side by side, 6 threads each, it usually reached depth 12 in about 0.1 seconds, depth 16 in 0.5 and depth 20 in 2.
-- **How far to trust each depth:** in 14 positions, losses at depths 12 to 20 came out up to about 0.3-0.5 higher than the deep saved ones (95th percentile), and going deeper didn't clearly help. With so few positions, one or two outliers decide that figure. A second try with 9 positions gave 0.3-0.6. If a longer run agrees, the 0.3 margin from depth 16 in `early_margins` is too small.
-- **The scores index can't measure this at shallow depths,** because it has hardly any analyses below depth 20. From depth 20 to 23, its losses were up to about 0.17 higher than the deepest analysis of the same position (95th percentile, 725 comparisons).
+- **How far to trust each depth:** in 14 positions, deltas at depths 12 to 20 came out up to about 0.3-0.5 higher than the deep saved ones (95th percentile), and going deeper didn't clearly help. With so few positions, one or two outliers decide that figure. A second try with 9 positions gave 0.3-0.6. If a longer run agrees, the 0.3 margin from depth 16 in `early_margins` is too small.
+- **The scores index can't measure this at shallow depths,** because it has hardly any analyses below depth 20. From depth 20 to 23, its deltas were up to about 0.17 higher than the deepest analysis of the same position (95th percentile, 725 comparisons).
 - **Starting it can take seconds** while another search is using the processor. The app starts both engines when it opens, so that the first search isn't slow.
 
 ### Reading them quickly
