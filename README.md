@@ -19,9 +19,8 @@ To run the [drill app](#the-drill-app) from a fresh clone. We've only used it on
 3. **Set `threads` in `drill_config.toml`** to suit your processor. Two searches run at once, so the default of 6 uses 12 threads.
 4. **Download the [scores file](#scores-file) (22.6 GB), then the [games file](#games-files) (3 GB).**
 5. **Build the [scores index](#scores-index) and the [popularity index](#popularity-index).** These took about 12 and 18 minutes with 16 threads.
-6. **Delete `history.jsonl`.** It's our own training history, and would be mixed into your stats. The app starts a new one.
-7. **Optional: add a Lichess token.** Create one [on Lichess](https://lichess.org/account/oauth/token), with no permissions ticked, and put it in `.env` as `LICHESS_TOKEN=...`. The app uses it to look up rare positions in the opening explorer. It's written to work without one, but we haven't tested that.
-8. **Start the app** with `uv run drill.py`, and open http://localhost:5000.
+6. **Optional: add a Lichess token.** Create one [on Lichess](https://lichess.org/account/oauth/token), with no permissions ticked, and put it in `.env` as `LICHESS_TOKEN=...`. The app uses it to look up rare positions in the opening explorer. It's written to work without one, but we haven't tested that.
+7. **Start the app** with `uv run drill.py`, and open http://localhost:5000.
 
 Allow about 50 GB of free disk space, because building the scores index temporarily takes twice its final size. The app itself only needs the two indexes (about 12 GB), so you can delete `data/lichess/` once they're built, unless you want to rebuild them or run `advantage_timing.py`.
 
@@ -253,7 +252,7 @@ Code:
 
 Files it writes:
 
-- `history.jsonl`: everything you do, and every verdict. It can't be rebuilt, so keep it in git. The format is described at the top of `history.py`.
+- `history.jsonl`: everything you do, and every verdict. It can't be rebuilt and isn't in git, so back it up yourself. The format is described at the top of `history.py`.
 - `settings.json`: N, color and "Choose opponent move", as you last left them (git-ignored)
 - `data/live_cache.jsonl`: explorer answers and Stockfish results. Safe to delete.
 
