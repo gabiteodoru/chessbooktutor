@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>chessbook: what if?</title>
+  <link rel="icon" href="/static/pieces/bN.png">
+  <link rel="stylesheet" href="/static/chessboard-1.0.0.min.css">
+  <style>
+    body { margin: 0; font: 16px/1.45 system-ui, sans-serif; color: #222; background: #f6f4f0; }
+    main { display: flex; flex-wrap: wrap; gap: 32px; justify-content: center; padding: 24px 16px; }
+    button, input { font: inherit; }
+    button { padding: 4px 10px; cursor: pointer; }
+    #left { width: 560px; }
+    #right { flex: 1 1 420px; max-width: 640px; }
+    #board-wrap { position: relative; }
+    #overlay { position: absolute; z-index: 10; pointer-events: none; }
+    .last { fill: #ffe600; opacity: 0.3; }
+    .check { fill: #dc2626; opacity: 0.45; }
+    .next { --arrow: #2563eb; opacity: 0.75; }
+    .target { --arrow: #ea580c; opacity: 0.75; }
+    #overlay line { stroke: var(--arrow); stroke-width: 0.12; }
+    #overlay polygon { fill: var(--arrow); }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+    #step { min-height: 4.5em; margin: 12px 0; }
+    #step b { font-size: 1.15em; }
+    #wonder { min-height: 7em; }
+    .note { color: #666; font-size: 0.9em; }
+    .blue { color: #2563eb; } .orange { color: #c2410c; }
+    .good { color: #15803d; } .bad { color: #b91c1c; }
+    #moves { flex: 1; padding: 4px 8px; }
+    .card { background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+    .card.open { border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb; }
+    .card h2 { margin: 0; font-size: 1.1em; }
+    .card p { margin: 4px 0; }
+    .children { margin-left: 18px; border-left: 3px solid #d6d0c4; padding-left: 12px; }
+    .line { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+    .chip { border: 1px solid #ccc; border-radius: 6px; background: #faf9f6; padding: 2px 8px; text-align: center; line-height: 1.25; }
+    .chip small { display: block; color: #777; font-size: 0.72em; }
+    .chip small.changed { color: #c2410c; font-weight: 700; }
+    .chip.current { background: #2563eb; border-color: #2563eb; color: #fff; }
+    .chip.current small { color: #fff; }
+  </style>
+</head>
+<body>
+  <main>
+    <section id="left">
+      <div id="board-wrap"><div id="board"></div><svg id="overlay" viewBox="0 0 8 8"></svg></div>
+      <div class="row">
+        <button id="back" title="Left arrow key">◀ Back</button>
+        <button id="forward" title="Right arrow key">Forward ▶</button>
+        <button id="flip">Flip board</button>
+        <label><input type="checkbox" id="arrow" checked> Show the next move</label>
+      </div>
+      <div id="step" aria-live="polite"></div>
+      <div id="wonder"></div>
+    </section>
+    <section id="right">
+      <form class="row" id="form">
+        <input id="moves" aria-label="Moves from the start" placeholder="e4 e5 Nf3 f6">
+        <button>Explain the last move</button>
+      </form>
+      <p class="note">Click a move to see it on the board. To ask “but what if…?”, drag a piece at any point.
+        <span class="blue">Blue</span> is the next move, <span class="orange">orange</span> is what the last move attacks.</p>
+      <p id="problem" class="bad" role="alert"></p>
+      <div id="tree"></div>
+    </section>
+  </main>
+  <script src="/static/jquery-3.4.1.min.js"></script>
+  <script src="/static/chessboard-1.0.0.min.js"></script>
+  <script>
+// A question is "what if this move?". Its `steps` are that move and the line that
+// Stockfish expects after it. `base` has the moves before it. Questions asked from
+// somewhere along its line are its `children`.
+let root = null;
+let open = null; // the question whose line is on the board
+let at = 0; // how many of its steps have been played on the board
+let position = null; // the server's answer for the board; null while loading
+let version = 0; // goes up when the board changes, so late answers can be ignored
+let board;
+
+const PASS = "0000";
+const $id = (id) => document.getElementById(id);
+const here = () => [...open.base, ...open.steps.slice(0, at).map((step) => step.uci)];
+
+async function request(path, body) {
+  const response = await fetch(path, body && {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(answer.error ?? `HTTP ${response.status}`);
+  return answer;
+}
+
+function report(error) {
+  $id("problem").textContent = !error ? ""
+    : error instanceof TypeError ? "Can't reach explain.py. Is it still running?" : error.message;
+}
+
+function make(tag, className = "", ...content) {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.append(...content);
+  return element;
+}
+
+// ---- Questions ----
+
+async function ask(base, uci, parent) {
+  const same = parent?.children.find((q) => q.base.join() === base.join() && q.uci === uci);
+  if (same) return show(same, 1);
+  const question = { base, uci, parent, children: [], steps: [], newer: null, answer: null };
+  const tree = root;
+  let answer;
+  try {
+    answer = await request("/api/ask", { moves: [...base, uci] });
+  } catch (error) {
+    return report(error);
+  }
+  if (parent && tree !== root) return undefined; // another move is being explained by now
+  question.answer = answer;
+  question.steps = answer.steps;
+  if (parent) parent.children.push(question);
+  else root = question;
+  show(question, 1);
+  return follow(question);
+}
+
+// Keep asking while Stockfish is working, so the line is shown as it gets deeper.
+async function follow(question) {
+  const tree = root;
+  while (!question.answer.done) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    if (tree !== root) return;
+    try {
+      question.answer = await request("/api/ask", { moves: [...question.base, question.uci] });
+    } catch (error) {
+      question.answer = { ...question.answer, done: true, error: error.message };
+    }
+    takeLine(question, question.answer.steps);
+    drawTree();
+    if (question === open) drawBoard();
+  }
+}
+
+// Use a newer line, unless that would change moves that are on the board or that
+// questions have been asked after. Then offer it instead.
+function takeLine(question, steps) {
+  const used = Math.max(question === open ? at : 0,
+    ...question.children.map((child) => child.base.length - question.base.length));
+  const names = (list, count) => list.slice(0, count).map((step) => step.uci).join();
+  question.newer = null;
+  if (names(question.steps, used) === names(steps, used)) question.steps = steps;
+  else if (question.answer.done && !question.answer.error) question.newer = steps;
+}
+
+function show(question, count) {
+  open = question;
+  at = count;
+  load();
+}
+
+async function load() {
+  const mine = ++version;
+  position = null;
+  drawTree();
+  drawBoard();
+  try {
+    const answer = await request("/api/position", { moves: here() });
+    if (mine !== version) return;
+    position = answer;
+    report();
+    board.position(answer.fen);
+  } catch (error) {
+    if (mine === version) report(error);
+  }
+  drawBoard();
+}
+
+function step(direction) {
+  if (!open) return;
+  const target = at + direction;
+  if (target >= 0 && target <= open.steps.length) show(open, target);
+}
+
+// Try a move on the board: go on if it's the line's own, or else ask about it.
+// Passing right after a pass takes that one back, since it's the same position again.
+function tryMove(uci) {
+  if (uci === PASS && here().at(-1) === PASS) {
+    if (at > 0) step(-1);
+    else show(open.parent, open.base.length - open.parent.base.length - 1);
+  } else if (open.steps[at]?.uci === uci) step(1);
+  else ask(here(), uci, open);
+}
+
+// ---- The tree ----
+
+const leadText = (lead) => (lead === 0 ? "even" : `${lead > 0 ? "White" : "Black"} +${Math.abs(lead)}`);
+
+function verdict(question) {
+  const { answer, steps, uci } = question;
+  if (answer.error) return [make("span", "bad", `Stockfish failed: ${answer.error}`)];
+  if (!answer.score) return ["Thinking…"];
+  const parts = [];
+  if (answer.delta !== null) {
+    const text = answer.best.uci === uci ? "The best move."
+      : answer.delta < 0.05 ? `As good as the best, ${answer.best.name}.`
+        : `${answer.good ? "Good" : "Bad"}: ${answer.delta.toFixed(1)} behind the best, ${answer.best.name}.`;
+    parts.push(make("b", answer.good ? "good" : "bad", text), " ");
+  }
+  if (steps[1]) parts.push(uci === PASS ? `The plan is ${steps[1].name}. ` : `The answer is ${steps[1].name}. `);
+  parts.push(make("span", "note", `After this, ${answer.score}${answer.depth ? ` (depth ${answer.depth}${answer.done ? "" : ", still thinking"})` : ""}.`));
+  return parts;
+}
+
+// Whether the pieces won or lost along the line account for the score.
+function compareLead({ answer, steps }) {
+  if (!answer.done || answer.value === null || steps.length < 2) return "";
+  const lead = steps.at(-1).lead;
+  const material = lead === 0 ? "the pieces are even" : `${lead > 0 ? "White" : "Black"} is ${Math.abs(lead)} up in pieces`;
+  const rest = Math.abs(answer.value - lead) < 1 ? "That roughly explains the score."
+    : "That doesn't explain the score, so the rest is about the position, or comes later.";
+  return `At the end of this line, ${material}. ${rest}`;
+}
+
+function drawQuestion(question) {
+  const title = question.uci === PASS
+    ? `What if ${question.base.length % 2 ? "Black" : "White"} did nothing at ${question.steps[0].name.split(" ")[0]}`
+    : `What if ${question.steps[0].name}`;
+  const card = make("div", `card${question === open ? " open" : ""}`, make("h2", "", `${title}?`),
+    make("p", "", ...verdict(question)));
+  const line = make("div", "line");
+  let before = question.answer.start_lead;
+  question.steps.forEach((step, i) => {
+    const button = make("button", `chip${question === open && at === i + 1 ? " current" : ""}`, step.name,
+      make("small", step.lead !== before ? "changed" : "", leadText(step.lead)));
+    button.title = step.facts.join(", ");
+    button.onclick = () => show(question, i + 1);
+    before = step.lead;
+    line.append(button);
+  });
+  card.append(line);
+  const note = compareLead(question);
+  if (note) card.append(make("p", "note", note));
+  if (question.newer) {
+    const button = make("button", "", "Stockfish now expects a different line. Show it");
+    button.onclick = () => {
+      question.steps = question.newer;
+      question.newer = null;
+      show(question, 1);
+    };
+    card.append(button);
+  }
+  const box = make("div", "", card);
+  if (question.children.length) {
+    const children = [...question.children].sort((a, b) => a.base.length - b.base.length);
+    box.append(make("div", "children", ...children.map(drawQuestion)));
+  }
+  return box;
+}
+
+let drawnTree = "";
+
+function drawTree() {
+  if (!root) return;
+  const tree = drawQuestion(root);
+  if (tree.outerHTML === drawnTree) return; // so that a click isn't lost
+  drawnTree = tree.outerHTML;
+  $id("tree").replaceChildren(tree);
+}
+
+// ---- The board ----
+
+let drawnBoard = "";
+
+function drawBoard() {
+  if (!open) return;
+  const last = open.steps[at - 1];
+  const next = open.steps[at];
+  const key = JSON.stringify([last, next, position, board.orientation(), $id("arrow").checked]);
+  if (key === drawnBoard) return;
+  drawnBoard = key;
+  $id("back").disabled = at === 0;
+  $id("forward").disabled = !next;
+
+  $id("overlay").replaceChildren();
+  if (position) {
+    if (last?.from) [last.from, last.to].forEach((square) => tint(square, "last"));
+    if (position.check) tint(position.check, "check");
+    last?.targets.forEach((square) => drawArrow(last.to, square, "target"));
+    if (next?.from && $id("arrow").checked) drawArrow(next.from, next.to, "next");
+  }
+
+  const info = $id("step");
+  if (last) {
+    info.replaceChildren(make("b", "", last.name), make("div", "", last.facts.length
+      ? `${last.facts.join("; ")}.` : "A quiet move: it takes nothing, and attacks nothing loose or more valuable."));
+  } else {
+    info.replaceChildren(make("b", "", "Before the move"));
+  }
+
+  const wonder = $id("wonder");
+  wonder.replaceChildren();
+  if (!position || position.over) return;
+  wonder.append(make("div", "", `${position.turn} to move. What if…`));
+  const row = make("div", "row");
+  for (const move of position.suggested.filter((m) => m.uci !== next?.uci).slice(0, 5)) {
+    const button = make("button", "", `${move.name} `, make("span", "note", move.why));
+    button.onclick = () => tryMove(move.uci);
+    row.append(button);
+  }
+  if (!position.check) {
+    const button = make("button", "", `${position.turn} did nothing? `, make("span", "note", "shows the threat"));
+    button.onclick = () => tryMove(PASS);
+    row.append(button);
+  }
+  wonder.append(row);
+}
+
+function svg(name, attributes, parent) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  parent.append(element);
+  return element;
+}
+
+function centre(square) {
+  const file = square.charCodeAt(0) - 97;
+  const rank = Number(square[1]) - 1;
+  return board.orientation() === "white" ? [file + 0.5, 7.5 - rank] : [7.5 - file, rank + 0.5];
+}
+
+function tint(square, name) {
+  const [x, y] = centre(square);
+  svg("rect", { class: name, x: x - 0.5, y: y - 0.5, width: 1, height: 1 }, $id("overlay"));
+}
+
+function drawArrow(from, to, name) {
+  const [x1, y1] = centre(from);
+  const [x2, y2] = centre(to);
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  const [dx, dy] = [(x2 - x1) / length, (y2 - y1) / length];
+  const [bx, by] = [x2 - dx * 0.35, y2 - dy * 0.35];
+  const group = svg("g", { class: name }, $id("overlay"));
+  svg("line", { x1, y1, x2: bx, y2: by }, group);
+  const points = [[x2, y2], [bx - dy * 0.2, by + dx * 0.2], [bx + dy * 0.2, by - dx * 0.2]];
+  svg("polygon", { points: points.map((p) => p.join(",")).join(" ") }, group);
+}
+
+function placeOverlay() {
+  const wrap = $id("board-wrap").getBoundingClientRect();
+  const element = document.querySelector("#board .board-b72b1");
+  const box = element.getBoundingClientRect();
+  Object.assign($id("overlay").style, {
+    left: `${box.left - wrap.left + element.clientLeft}px`, top: `${box.top - wrap.top + element.clientTop}px`,
+    width: `${element.clientWidth}px`, height: `${element.clientHeight}px`,
+  });
+}
+
+function onDrop(from, to) {
+  // Pawns always promote to a queen.
+  const uci = position?.legal.find((m) => m === from + to || m === `${from}${to}q`);
+  if (!uci) return "snapback";
+  tryMove(uci);
+  return undefined;
+}
+
+// ---- Start ----
+
+function explain(moves) {
+  board.orientation(moves.length % 2 ? "white" : "black"); // seen by whoever made the move
+  return ask(moves.slice(0, -1), moves.at(-1), null);
+}
+
+board = Chessboard("board", {
+  draggable: true, position: "start", pieceTheme: "/static/pieces/{piece}.png",
+  onDragStart: (from, piece) => Boolean(position) && !position.over && piece[0] === position.turn[0].toLowerCase(),
+  onDrop,
+  // Castling, en passant and promotion move or change other pieces too.
+  onSnapEnd: () => { if (position) board.position(position.fen, false); },
+});
+placeOverlay();
+window.addEventListener("resize", placeOverlay);
+$id("back").onclick = () => step(-1);
+$id("forward").onclick = () => step(1);
+$id("flip").onclick = () => { board.flip(); placeOverlay(); drawBoard(); };
+$id("arrow").onchange = drawBoard;
+$id("form").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    await explain(await request("/api/read", { text: $id("moves").value }));
+  } catch (error) {
+    report(error);
+  }
+};
+document.addEventListener("keydown", (event) => {
+  if (event.target.id === "moves" || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.key === "ArrowLeft") step(-1);
+  else if (event.key === "ArrowRight") step(1);
+  else return;
+  event.preventDefault();
+});
+request("/api/first").then(explain).catch(report);
+  </script>
+</body>
+</html>

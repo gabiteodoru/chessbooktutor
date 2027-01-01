@@ -2,6 +2,19 @@
 
 What's left of the work started in December 2026. Delete this file, and the link to it in `README.md`, when it's done. Each item is its own commit, with tests, and with the README updated.
 
+[PLAN_WHY.md](PLAN_WHY.md) plans the "Why?" button, which explains moves. Its last section affects items 2 and 3 here.
+
+Order for both plans:
+
+1. **The code map** (`PLAN_WHY.md`, step 1). It describes only what exists. Each later step updates it.
+2. **Saving the lines** (`PLAN_WHY.md`, step 2), so that we start collecting them.
+3. **The shared board code** (`PLAN_WHY.md`, step 3), before either feature adds to `drill.js`.
+4. **"Ask Stockfish" buttons** (item 1 here). Decide their layout together with that of "Why?", since they share the space. "Why?" may make the button beside the opponent's move unnecessary.
+5. **"Why?"** (`PLAN_WHY.md`, steps 4 and 5). It can swap places with the buttons.
+6. **Reusing a best move** (item 2 here), if it still seems worth it.
+
+The threads test (item 3 here) can happen at any time.
+
 Read first:
 
 - The comment at the top of `saved_scores.py`: how a move's delta is chosen, as numbered steps
