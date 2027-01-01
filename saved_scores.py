@@ -9,6 +9,48 @@ Scores are rounded to a tenth of a pawn as they come in, from saved lists or fro
 Stockfish, because finer differences are mostly noise. Files keep them unrounded.
 Deltas from different analyses can be compared, but scores can't: one analysis
 often scores the whole position higher.
+
+HOW A MOVE'S DELTA IS CHOSEN
+
+Expect to rewrite this: the rules come from a few dozen examples. The same step
+numbers mark the code here and in judging.py.
+
+Words used below:
+  - LC: Lichess's saved analyses. They were made by many people, at different depths
+    and probably with different Stockfish versions, so they can contradict each other.
+  - SF: our own Stockfish results, saved in the live cache.
+  - direct: the move's delta within one analysis of the position before it. Both
+    scores come from the same search, so if it scores everything too high, that
+    cancels out. But good moves can be missing from the deepest analysis.
+  - pair: the best score of the deepest analysis of the position before the move,
+    against the best score of the deepest analysis of the position after it. Those
+    are two searches, so nothing cancels out, but it works for unlisted moves.
+
+Steps, in saved_scores.py unless it says otherwise:
+  1. If SF already settled this move (step 6), use that, whatever else is saved.
+  2. Otherwise collect the evidence: one direct delta, from the deepest analysis that
+     has the move, and one pair. Either can be missing. A pair is only as deep as the
+     shallower of its two analyses.
+  3. Go by the deeper of the two, or the direct one if they're equally deep.
+     Why: after 1. e4 e5 2. d3 Nc6 3. Nf3, d6 was missing from the deepest LC analysis
+     (42). We used to take its direct delta from a depth 24 one, 0.5, when the pair
+     (depth 33) said 0.2, and so did SF.
+  4. It's a conflict if the two are more than `disagree` apart, or if one is good and
+     the other bad. A pair on its own is unclear if it's too near the limit for good
+     moves (`close`). Arrows and the opponent use step 3's answer even so.
+  5. judging.py: when you play a move that has no evidence, a conflict or an unclear
+     pair, SF checks it at the normal depth.
+  6. judging.py: an SF result within `disagree` of any of the evidence, or with none
+     to compare it with, settles the move. If it agrees with none of it, SF searches
+     again, deeper, but only the best move and the disputed ones. That always settles
+     them.
+
+Known weak spots:
+  - Depths from different Stockfish versions aren't really comparable, but step 3
+    compares them. The files don't say which version was used.
+  - Step 3 trusts a pair that's only slightly deeper, though its two scores don't
+    come from the same search.
+  - Nothing is noticed when a single wrong score is all there is.
 """
 
 import json
@@ -20,9 +62,12 @@ import chess
 from position_index import MAX_CP, MATE
 
 # `ranked` means the moves are meant to be the best ones in order, with none
-# skipped, though a good one is sometimes missing. `decides` marks a deeper search
-# made because sources disagreed, which counts before any other.
-Analysis = namedtuple("Analysis", "depth scores ranked source decides", defaults=[False])
+# skipped, though a good one is sometimes missing. `decides` has the moves that this
+# search settled (step 1).
+Analysis = namedtuple("Analysis", "depth scores ranked source decides", defaults=[frozenset()])
+
+# One reason to believe a delta (step 2).
+Evidence = namedtuple("Evidence", "delta depth source")
 
 LISTED = 8  # most moves "Show top moves" lists
 CAP = 1000  # beyond 10 pawns, being further ahead makes no difference
@@ -89,9 +134,12 @@ class LiveCache:
             self.games[entry["position"], entry["filters"]] = entry["moves"]
         else:
             scores = {chess.Move.from_uci(uci): s for uci, s in entry["scores"].items()}
+            decides = entry.get("decides") or []
+            if decides is True:  # older entries settled every move they have
+                decides = entry["scores"]
             self.found.setdefault(entry["position"], []).append(
                 Analysis(entry["depth"], scores, entry["ranked"], "Stockfish",
-                         entry.get("decides", False)))
+                         frozenset(chess.Move.from_uci(uci) for uci in decides)))
 
     def _save(self, entry):
         with self.lock:
@@ -103,9 +151,9 @@ class LiveCache:
     def analyses(self, board):
         return list(self.found.get(board.epd(), ()))
 
-    def add_analysis(self, board, depth, scores, ranked, decides=False):
+    def add_analysis(self, board, depth, scores, ranked, decides=()):
         self._save({"kind": "scores", "source": "Stockfish", "position": board.epd(),
-                    "depth": depth, "ranked": ranked, "decides": decides,
+                    "depth": depth, "ranked": ranked, "decides": [m.uci() for m in decides],
                     "scores": {move.uci(): score for move, score in scores.items()}})
 
     def add_games(self, position, filters, moves):
@@ -114,24 +162,22 @@ class LiveCache:
 
 
 class SavedScores:
-    """Decides which saved score to go by."""
+    """Decides which saved score to go by. The steps are at the top of this file."""
 
     def __init__(self, rules, scores, live, history):
         self.good = round(rules["good"] * 100)
         self.close = round(rules["close"] * 100)
+        self.disagree = round(rules["disagree"] * 100)
         self.min_depth = rules["min_depth"]
         self.scores, self.live, self.history = scores, live, history
 
     def analyses(self, board, min_depth=0):
-        """Everything saved about a position, with rounded scores.
-
-        Searches that settled a disagreement come first, then the deepest.
-        """
+        """Everything saved about a position, with rounded scores, deepest first."""
         found = self.live.analyses(board) + [
             Analysis(depth, moves, True, "Lichess")
             for depth, moves in self.scores.analyses(board)]
         found = sorted((a for a in found if a.depth >= min_depth and a.scores),
-                       key=lambda a: (not a.decides, -a.depth))
+                       key=lambda a: -a.depth)
         return [a._replace(scores={move: round_score(s) for move, s in a.scores.items()})
                 for a in found]
 
@@ -140,30 +186,66 @@ class SavedScores:
         top = best_score(board, analysis.scores)
         return max(get_delta(board, top, score) for score in analysis.scores.values())
 
-    def settled_delta(self, board, move):
-        """Return (delta, depth, source), or None if nothing saved settles it.
+    def weigh(self, board, move, min_depth=None):
+        """Steps 1-3: what's saved about a move's delta, as [Evidence], most trusted
+        first. Empty if there's nothing. Ignores analyses below `min_depth`, which is
+        normally the one in the settings.
 
         A move missing from a list isn't assumed to be bad, since good ones can be.
         """
-        found = self.analyses(board, self.min_depth)
+        found = self.analyses(board, self.min_depth if min_depth is None else min_depth)
+
+        def direct(a):
+            delta = get_delta(board, best_score(board, a.scores), a.scores[move])
+            return Evidence(delta, a.depth, a.source)
+
+        # Step 1. An SF search that ran out of time early doesn't settle anything.
         for a in found:
-            if move in a.scores:
-                delta = get_delta(board, best_score(board, a.scores), a.scores[move])
-                return delta, a.depth, a.source
-        # The position after the move may have its own score. That's a different
-        # analysis, so only trust it when the answer is clear.
+            if move in a.decides and a.depth >= self.min_depth:
+                return [direct(a)]
+
+        # Step 2: the deepest analysis that has the move...
+        evidence = [direct(a) for a in found if move in a.scores][:1]
+        # ...and the deepest ones before and after it.
         child = board.copy(stack=False)
         child.push(move)
-        after = self.analyses(child, self.min_depth)
+        after = self.analyses(child, self.min_depth if min_depth is None else min_depth)
         if found and after:
             delta = get_delta(board, best_score(board, found[0].scores),
                               best_score(child, after[0].scores))
-            if delta <= self.good - self.close or delta > self.good + 2 * self.close:
-                return delta, min(found[0].depth, after[0].depth), after[0].source
-        return None
+            source = "Stockfish" if found[0].source == after[0].source == "Stockfish" else "Lichess"
+            evidence.append(Evidence(delta, min(found[0].depth, after[0].depth), source))
+
+        # Step 3. Sorting keeps the direct one first if they're equally deep.
+        return sorted(evidence, key=lambda e: -e.depth)
+
+    def is_listed(self, board, move):
+        """Whether the move has a direct delta (step 2)."""
+        return any(move in a.scores for a in self.analyses(board, self.min_depth))
+
+    def conflicts(self, evidence):
+        """Step 4: whether the evidence contradicts itself."""
+        deltas = [e.delta for e in evidence]
+        return bool(deltas) and (max(deltas) - min(deltas) > self.disagree
+                                 or min(deltas) <= self.good < max(deltas))
+
+    def disputed(self, evidence, delta):
+        """Step 6: whether a new SF result agrees with none of the evidence."""
+        return bool(evidence) and all(abs(delta - e.delta) > self.disagree for e in evidence)
+
+    def settled_delta(self, board, move):
+        """Return (delta, depth, source), or None if SF should check the move (step 5)."""
+        evidence = self.weigh(board, move)
+        if not evidence or self.conflicts(evidence):
+            return None
+        # Step 4: a pair on its own has to be clearly good or clearly bad.
+        delta = evidence[0].delta
+        if not self.is_listed(board, move) and self.good - self.close < delta <= self.good + 2 * self.close:
+            return None
+        return tuple(evidence[0])
 
     def position_score(self, board):
-        """(score, depth) from the first saved analysis, or (None, None)."""
+        """(score, depth) from the deepest saved analysis, or (None, None)."""
         found = self.analyses(board)
         return (best_score(board, found[0].scores), found[0].depth) if found else (None, None)
 
@@ -190,17 +272,11 @@ class SavedScores:
     def shown_delta(self, board, move):
         """The delta to show on an arrow, or None if there's no score to go by.
 
-        Like settled_delta(), but also uses shallow scores and close calls, since
-        Stockfish doesn't check these.
+        Like settled_delta(), but also uses shallow scores, conflicts and close
+        calls, since Stockfish doesn't check these.
         """
-        found = self.analyses(board)
-        for a in found:
-            if move in a.scores:
-                return get_deltas(board, a.scores)[move]
-        score, _ = self.move_score(board, move)
-        if not found or score is None:
-            return None
-        return get_delta(board, best_score(board, found[0].scores), score)
+        evidence = self.weigh(board, move, min_depth=0)
+        return evidence[0].delta if evidence else None
 
     def top_moves(self, board):
         """{move: delta} for the best moves in saved lists, good or not, best first.
@@ -211,7 +287,7 @@ class SavedScores:
         found = self.good_moves(board)
         for a in self.analyses(board, self.min_depth):
             if a.ranked:
-                found |= {move: self.settled_delta(board, move)[0] for move in a.scores}
+                found |= {move: self.weigh(board, move)[0].delta for move in a.scores}
         return best_first(found, LISTED)
 
     def good_moves(self, board):
@@ -220,13 +296,15 @@ class SavedScores:
         for a in self.analyses(board, self.min_depth):
             for move in a.scores:
                 if move not in found:
-                    delta, *_ = self.settled_delta(board, move)
+                    delta = self.weigh(board, move)[0].delta
                     if delta <= self.good:
                         found[move] = delta
         # Good moves you've played yourself, unless saved scores now say otherwise.
         for uci, verdict in self.history.verdicts_at(board.epd()).items():
             move, delta = chess.Move.from_uci(uci), round_score(verdict["loss"])
-            if delta <= self.good and move not in found and not self.settled_delta(board, move):
+            if delta > self.good or move in found or self.settled_delta(board, move):
+                continue
+            if not self.is_listed(board, move):  # if it is, the evidence says it's bad
                 found[move] = delta
         return best_first(found)
 

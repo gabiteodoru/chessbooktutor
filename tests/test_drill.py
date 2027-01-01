@@ -262,7 +262,9 @@ def test_listing_that_disagrees_is_settled_by_a_deeper_search(world):
     world.stockfish.progress(depth=2, scores=as_moves({"g8f6": 0, "h7h6": 10, "a7a6": 20}))
     # Still the first search's moves.
     assert top_after_a3(world) == ({"e7e5": 0, "g8f6": 10, "d7d5": 50}, False)
-    world.stockfish.finish(depth=25, scores=as_moves({"e7e5": 0, "g8f6": 10, "d7d5": 60}))
+    # Only the best move and the disputed one are searched again.
+    assert set(world.stockfish.searches[-1][0].only) == set(as_moves({"e7e5": 0, "d7d5": 0}))
+    world.stockfish.finish(depth=25, scores=as_moves({"e7e5": 0, "d7d5": 60}))
     assert not world.stockfish.searches
     assert top_after_a3(world) == ({"e7e5": 0, "g8f6": 10, "d7d5": 60}, True)
     world.build()  # as after a restart
@@ -283,6 +285,66 @@ def test_check_that_disagrees_is_settled_by_a_deeper_search(world, error, delta)
         world.stockfish.finish(depth=25, best=best, best_score=0, score=20, delta=20, bad=False)
     found = verdict(world, "a2a3", "g8f6")
     assert (found["state"], found["delta"]) == ("done", delta)
+
+
+def add_evidence(world, direct, pair, pair_depth=33):
+    """After 1. a3, e5 is best. d6 isn't in the deepest list, only in a shallower one."""
+    world.scores.add("a2a3", 42, {"e7e5": 0, "d7d5": 10})
+    world.scores.add("a2a3", 24, {"e7e5": 0, "d7d6": direct})
+    world.scores.add("a2a3 d7d6", pair_depth, {"e2e4": pair})
+
+
+@pytest.mark.parametrize("direct, pair, pair_depth, delta", [
+    (20, 10, 33, 0.1),  # the pair is deeper
+    (20, 10, 24, 0.2),  # equally deep, so the direct one counts
+    (60, 50, 33, 0.5)])
+def test_deeper_evidence_counts(world, direct, pair, pair_depth, delta):
+    add_evidence(world, direct, pair, pair_depth)
+    found = verdict(world, "a2a3", "d7d6")
+    assert (found["state"], found["delta"]) == ("done", delta)
+
+
+@pytest.mark.parametrize("direct, pair", [(50, 20), (40, 30), (90, 60)])
+def test_conflicting_evidence_is_settled_by_stockfish(world, direct, pair):
+    add_evidence(world, direct, pair)
+    board, d6 = after("a2a3"), chess.Move.from_uci("d7d6")
+    assert world.judge.saved.shown_delta(board, d6) == pair  # meanwhile, the deeper one
+    assert verdict(world, "a2a3", "d7d6")["state"] == "checking"
+    # It agrees with the shallower one, which is enough.
+    world.stockfish.finish(depth=20, best=chess.Move.from_uci("e7e5"), best_score=0,
+                           score=direct, delta=direct, bad=False)
+    assert not world.stockfish.searches
+    world.build()  # as after a restart
+    assert verdict(world, "a2a3", "d7d6")["delta"] == direct / 100
+    assert world.judge.saved.shown_delta(board, d6) == direct
+    # The check didn't settle anything about the best move.
+    assert world.judge.saved.weigh(board, chess.Move.from_uci("e7e5"))[0].depth == 42
+
+
+def test_listing_settles_conflicts_where_it_agrees_with_one_side(world):
+    add_evidence(world, 30, 0)  # no list reaches past 0.3, so there's a search
+    world.judge.list_top(after("a2a3"))
+    world.stockfish.finish(depth=20, scores=as_moves({"e7e5": 0, "d7d5": 10, "d7d6": 20}))
+    assert not world.stockfish.searches
+    assert verdict(world, "a2a3", "d7d6")["delta"] == 0.2
+
+
+def test_old_verdict_from_conflicting_scores_is_checked_again(world):
+    add_evidence(world, 50, 20)
+    key = {"position": after("a2a3").epd(), "move": "d7d6", "loss": 50, "depth": 24}
+    world.history.add_verdict({**key, "source": "Stockfish"})
+    assert verdict(world, "a2a3", "d7d6")["state"] == "done"
+    world.history.add_verdict({**key, "source": "Lichess"})
+    assert verdict(world, "a2a3", "d7d6")["state"] == "checking"
+
+
+def test_older_cache_entries_settle_every_move_they_have(world):
+    add_evidence(world, 50, 20)
+    world.live.path.write_text(json.dumps({
+        "kind": "scores", "position": after("a2a3").epd(), "depth": 25, "ranked": True,
+        "decides": True, "scores": {"e7e5": 0, "d7d6": 40}}) + "\n")
+    world.build()
+    assert verdict(world, "a2a3", "d7d6")["delta"] == 0.4
 
 
 def test_mates():

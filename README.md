@@ -87,10 +87,15 @@ You decide. The app doesn't suggest it yet, because we don't know how far below 
 ### Rules for comparing scores
 
 - **Mix deltas from different sources, not scores.** A delta is normally measured from the best move of the same analysis. One analysis often scores the whole position higher, and that cancels out in the delta.
-- **Each move has one delta,** from the deepest analysis that includes it. Verdicts and the "Show top moves" arrows both use it, though while Stockfish is still searching, the arrows show its latest results.
-- **If a new Stockfish search and a saved analysis differ by more than 0.2** on any move's delta, search again to depth 25 (or 30 seconds). That result then counts before all others, even deeper ones, since those may come from older versions of Stockfish.
-  - This can't notice an unreliable score when no saved analysis has the same move to compare it with. Running every search twice would, but costs twice the time.
-- **If the two scores come from different analyses and the delta is close to 0.3,** let Stockfish check it.
+- **Each move has one delta.** Verdicts and the "Show top moves" arrows both use it, though while Stockfish is still searching, the arrows show its latest results. The exact steps are at the top of `saved_scores.py`.
+- **There are two ways to get it from saved scores,** and the deeper one counts:
+  - **Direct:** within one analysis of the position before the move. The deepest analysis that lists the move may not be the deepest one there is.
+  - **Pair:** the best score before the move against the best score after it, each from its deepest analysis. It's as deep as the shallower of the two.
+- **If those two conflict,** let Stockfish check the move. That means they're more than 0.2 apart, or one is good and the other bad. Of the 538 different moves we'd played by January 2027, 28 had a verdict from Lichess scores that conflict like this. Those are checked when they come up again.
+- **If there's only a pair and it's close to 0.3,** let Stockfish check that too.
+- **A Stockfish result within 0.2 of either one settles the move.** If it's further from both, search again to depth 25 (or 30 seconds), but only the best move and the disputed ones. What's been settled counts before all other scores, even deeper ones, since those may come from older versions of Stockfish.
+  - This can't notice an unreliable score when nothing saved has the same move to compare it with. Running every search twice would, but costs twice the time.
+  - Of the first 12 deeper searches, 9 were because of Lichess scores, mostly from depth 20-26. For 8 of the 11 moves in question, the result was closer to our first search than to Lichess.
 - **If your move isn't on a saved list,** that doesn't make it bad, even if the list reaches past 0.3. Of 7,210 such moves that had a score of their own, 329 were within 0.3 of the best by that score (December 2026, positions popular at 1400-1799).
   - Another analysis of the position may list it, or the position after it may have its own score. If neither settles it, Stockfish checks it.
   - "Show top moves" still treats a list that reaches past 0.3 as complete, so it can miss a good move.

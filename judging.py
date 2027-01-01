@@ -3,6 +3,8 @@
 Saved scores come first (see saved_scores.py). Stockfish runs only when those don't
 settle it. This is the only place that decides which searches to start, and
 stockfish.py runs them.
+
+"Step 5" and "step 6" below are from the list at the top of saved_scores.py.
 """
 
 import threading
@@ -24,7 +26,6 @@ class Judge:
         rules = config["judging"]
         self.saved = SavedScores(rules, scores, live, history)
         self.good = self.saved.good
-        self.disagree = round(rules["disagree"] * 100)
         self.margins = [(depth, margin * 100)
                         for depth, margin in config["stockfish"]["early_margins"]]
         self.live, self.history, self.stockfish = live, history, stockfish
@@ -68,13 +69,18 @@ class Judge:
                 now = self.saved.settled_delta(board, move)
                 if now and now[0] != round_score(saved["loss"]):
                     saved = self.record(key, *now)
+                # Step 5, for a verdict taken from LC scores that turn out to conflict.
+                # One from SF stands: it has already been checked.
+                elif (not now and saved["source"] == "Lichess"
+                      and self.saved.conflicts(self.saved.weigh(board, move))):
+                    return self.describe_check(self.start_check(board, move))
                 return self.describe(board, saved)
             if not check:
                 if board.legal_moves.count() == 1:
                     return self.describe(board, self.record(key, 0, None, "only move"))
                 if found := self.saved.settled_delta(board, move):
                     return self.describe(board, self.record(key, *found))
-                check = self.start_check(board, move)
+                check = self.start_check(board, move)  # step 5
             return self.describe_check(check)
 
     def start_check(self, board, move, first=None):
@@ -85,17 +91,11 @@ class Judge:
         self.stockfish.submit(check, self.finish, DEEPER if check.deeper else CHECK)
         return check
 
-    def disagrees(self, board, scores):
-        """Whether a new search puts a move much nearer or further from the best
-        than what's already saved. Compares deltas, since scores can all shift."""
-        saved = self.saved.analyses(board, self.saved.min_depth)
-        for move, delta in get_deltas(board, scores).items():
-            for a in saved:
-                if move in a.scores:
-                    if abs(delta - get_deltas(board, a.scores)[move]) > self.disagree:
-                        return True
-                    break
-        return False
+    def find_disputed(self, board, scores):
+        """Step 6: the moves where a new search agrees with nothing saved. Call it
+        before saving the search. Compares deltas, since scores can all shift."""
+        return [move for move, delta in get_deltas(board, scores).items()
+                if self.saved.disputed(self.saved.weigh(board, move), delta)]
 
     def record(self, key, delta, depth, source):
         verdict = {"position": key[0], "move": key[1], "loss": delta,
@@ -113,13 +113,17 @@ class Judge:
                     del self.checks[key]
                 return
             scores = {progress["best"]: progress["best_score"], check.move: progress["score"]}
-            disagrees = not check.deeper and self.disagrees(check.board, scores)
-            self.live.add_analysis(
-                check.board, progress["depth"], scores, ranked=False, decides=check.deeper)
             result = progress["delta"], progress["depth"], "Stockfish"
-            if disagrees:
+            # Step 6. If SF's best move is the disputed one, your delta can't be trusted
+            # either, so that counts too.
+            if not check.deeper and self.find_disputed(check.board, scores):
+                self.live.add_analysis(check.board, progress["depth"], scores, ranked=False)
                 self.start_check(check.board, check.move, first=result)
                 return
+            # A first search settles only your move: one look at the best move shouldn't
+            # replace what deeper analyses say about it. A deeper search settles both.
+            self.live.add_analysis(check.board, progress["depth"], scores, ranked=False,
+                                   decides=scores if check.deeper else [check.move])
             self.record(key, *result)
             del self.checks[key]
 
@@ -212,17 +216,17 @@ class Judge:
                 listing = self.start_listing(board)
             done, progress = listing.done, listing.progress
             depth = progress["depth"] if progress else None
-            # A deeper search starts again from depth 1, so its first results are worse
-            # than the first search's. Keep showing those until it's done.
-            scores = listing.first if listing.first and not done else (progress or {}).get("scores")
+            # A deeper search only has the disputed moves, and starts again from depth 1.
+            # So keep showing the first search's results.
+            scores = listing.first or (progress or {}).get("scores")
             if not scores:
                 return self.saved.top_moves(board), done, depth, None
             top = get_deltas(board, scores)
-            # Once done, go by the same saved deltas as verdicts do. This search only
-            # decides about moves that nothing saved settles.
+            # Once done, go by the same saved deltas as verdicts do. This search's own
+            # only matter for moves that nothing saved covers.
             if done:
                 top = {move: delta for move, delta in top.items()
-                       if not self.saved.settled_delta(board, move)} | self.saved.top_moves(board)
+                       if not self.saved.weigh(board, move)} | self.saved.top_moves(board)
             return best_first(top, LISTED), done, depth, None
 
     def wait_for_top(self, board):
@@ -237,10 +241,12 @@ class Judge:
                 return moves
             time.sleep(0.05)
 
-    def start_listing(self, board, first=None):
-        """List the best moves, more deeply if `first` has an earlier search's scores."""
-        listing = self.listings[board.epd()] = Listing(board, LISTED)
-        listing.first, listing.deeper = first, first is not None
+    def start_listing(self, board, first=None, disputed=()):
+        """List the best moves. Or, if `first` has an earlier search's scores, search
+        its best move and the `disputed` ones more deeply."""
+        only = first and {*disputed, next(iter(best_first(get_deltas(board, first))))}
+        listing = self.listings[board.epd()] = Listing(board, LISTED, only)
+        listing.first, listing.disputed, listing.deeper = first, disputed, first is not None
         self.stockfish.submit(
             listing, self.finish_listing, DEEPER if listing.deeper else WAITED_FOR)
         return listing
@@ -249,9 +255,17 @@ class Judge:
         if listing.error:
             return
         with self.lock:
+            board = listing.board
             depth, scores = listing.progress["depth"], listing.progress["scores"]
-            disagrees = not listing.deeper and self.disagrees(listing.board, scores)
-            self.live.add_analysis(
-                listing.board, depth, scores, ranked=True, decides=listing.deeper)
-            if disagrees:
-                self.start_listing(listing.board, first=scores)
+            if listing.deeper:  # the end of step 6. Not ranked, as most moves are missing.
+                self.live.add_analysis(
+                    board, depth, scores, ranked=False, decides=listing.disputed)
+                return
+            # Step 6, for every listed move at once.
+            disputed = self.find_disputed(board, scores)
+            # SF agrees with one side of these conflicts, so they're settled.
+            settled = [move for move in scores if move not in disputed
+                       and self.saved.conflicts(self.saved.weigh(board, move))]
+            self.live.add_analysis(board, depth, scores, ranked=True, decides=settled)
+            if disputed:
+                self.start_listing(board, first=scores, disputed=disputed)

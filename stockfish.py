@@ -119,11 +119,13 @@ class Check(Search):
 
 
 class Listing(Search):
-    """List the best moves. `progress` is {depth, scores: {move: score}}."""
+    """List the best moves, or the best of `only` some moves, which is faster.
+    `progress` is {depth, scores: {move: score}}."""
 
-    def __init__(self, board, lines):
+    def __init__(self, board, lines, only=None):
         super().__init__(board)
-        self.lines = min(lines, board.legal_moves.count())
+        self.only = list(only) if only else None
+        self.lines = min(lines, len(self.only or list(board.legal_moves)))
 
     def run(self, engines, limit):
         found = {}
@@ -134,7 +136,7 @@ class Listing(Search):
             if len(scores) == self.lines:
                 self.progress = {"depth": info["depth"], "scores": scores}
 
-        self.follow(engines[0], limit, on_info, multipv=self.lines)
+        self.follow(engines[0], limit, on_info, multipv=self.lines, root_moves=self.only)
 
 
 class Stockfish:
