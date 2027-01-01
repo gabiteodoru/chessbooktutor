@@ -10,7 +10,7 @@ Order for both plans:
 2. **Saving the lines** (`PLAN_WHY.md`, step 2). Done.
 3. **The shared board code** (`PLAN_WHY.md`, step 3). Done.
 4. **Read less code per task.** Done: there's a reading rule in `CLAUDE.md`, and the tests are split by area.
-5. **"Ask Stockfish" buttons** (item 1 here). Decide their layout together with that of "Why?", since they share the space. "Why?" may make the button beside the opponent's move unnecessary.
+5. **"Ask Stockfish" buttons** (item 1 here). **Next.** Decide their layout together with that of "Why?", since they share the space. "Why?" may make the button beside the opponent's move unnecessary.
 6. **"Why?"** (`PLAN_WHY.md`, steps 4 and 5). It can swap places with the buttons. Put it in its own file, such as `static/why.js`, rather than adding it to `drill.js`.
 7. **Reusing a best move** (item 2 here), if it still seems worth it.
 
@@ -89,6 +89,7 @@ And for 4 checks along one line, one run each (two searches side by side):
 
 ## Open concerns
 
+- **Browser tests may time out now and then.** On 2 January 2027, `test_copy_moves` and `test_live_progress_then_late_verdict` each did once, then everything passed 6 times in a row. The cause is unknown. If it happens again, read the file saved in `tests/failures/` before running the tests again or raising the time limit.
 - **A depth 25 search can hold up the next one for up to 30 seconds,** since nothing is interrupted. If that's annoying, lower `deeper_seconds`.
 - **The trust rules rest on a few dozen examples,** and will be rewritten. The known weak spots are listed in `saved_scores.py`.
 - **Deltas worked out from two separate searches are rougher.** That includes many of the opponent's.
