@@ -61,15 +61,15 @@ class Search:
 class Check(Search):
     """Compare a move with the best one, searching for both side by side.
 
-    `progress` is {depth, best, score, best_score, loss, bad}, where loss is in
+    `progress` is {depth, best, score, best_score, delta, bad}, where delta is in
     centipawns and bad means it's safe to call the move bad already.
     """
 
-    def __init__(self, board, move, get_loss, is_bad):
+    def __init__(self, board, move, get_delta, is_bad):
         super().__init__(board)
         self.move = move
-        self.get_loss = get_loss  # (board, best score, move's score) -> centipawns
-        self.is_bad = is_bad  # (depth, loss) -> bool
+        self.get_delta = get_delta  # (board, best score, move's score) -> centipawns
+        self.is_bad = is_bad  # (depth, delta) -> bool
 
     def run(self, engines, limit):
         best, mine, errors = {}, {}, []
@@ -82,10 +82,10 @@ class Check(Search):
                 last_depth = depth
                 top, top_score = best[depth]
                 score = top_score if top == self.move else mine[depth]
-                loss = self.get_loss(self.board, top_score, score)
-                in_a_row = in_a_row + 1 if self.is_bad(depth, loss) else 0
+                delta = self.get_delta(self.board, top_score, score)
+                in_a_row = in_a_row + 1 if self.is_bad(depth, delta) else 0
                 self.progress = {"depth": depth, "best": top, "score": score,
-                                 "best_score": top_score, "loss": loss, "bad": in_a_row >= 2}
+                                 "best_score": top_score, "delta": delta, "bad": in_a_row >= 2}
 
         def on_best(info):
             with self.lock:

@@ -1,4 +1,4 @@
-# Settings for drill.py. Scores and losses are in pawns.
+# Settings for drill.py. Scores and deltas are in pawns.
 
 # Starting values. Once you change these in the app, it remembers your choice in
 # settings.json and ignores the values here.
@@ -14,7 +14,7 @@ reply_delay_ms = 0
 
 [judging]
 good = 0.3        # up to this far behind the best is good (green), and more is bad (red).
-                  # Arrow colors are set separately, in lossColor() in static/drill.js
+                  # Arrow colors are set separately, in deltaColor() in static/drill.js
 close = 0.1       # when scores come from different analyses, how near `good` is too
                   # close to call, so that Stockfish has to check
 min_depth = 20    # ignore saved analyses shallower than this
@@ -45,6 +45,6 @@ explorer_seconds = 1.0    # how long to wait for the explorer
 
 [stats]
 window = 50       # latest tries counted for each move number
-cap = 2.0         # a loss counts as at most this much, so one blunder can't swamp the rest
+cap = 2.0         # a delta counts as at most this much, so one blunder can't swamp the rest
 helped = 1.0      # what looking at the top moves before moving counts as
-big = 1.0         # losses over this are also counted separately
+big = 1.0         # deltas over this are also counted separately

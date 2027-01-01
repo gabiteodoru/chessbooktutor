@@ -6,7 +6,7 @@
 
 Run with: uv run typical_player.py [--seconds 25]
 Writes typical_player.json, which the drill app's stats window shows next to
-your own losses. It plays lines where you'd be replaced by a player choosing
+your own deltas. It plays lines where you'd be replaced by a player choosing
 moves as often as people at that level do, against the drill app's opponent, and
 judges them by the same rules.
 
@@ -53,7 +53,7 @@ def main():
     judge = Judge(config, Scores(), LiveCache(NOWHERE), History(NOWHERE), None)
     opponent = Opponent(config, judge, popularity, NoExplorer())
 
-    losses = defaultdict(list)  # (color, move number) -> losses in pawns
+    deltas = defaultdict(list)  # (color, move number) -> deltas in pawns
     skipped = defaultdict(int)
     start, lines = time.monotonic(), 0
     with tqdm(total=round(args.seconds), unit="s",
@@ -68,8 +68,8 @@ def main():
                     if not moves:
                         break
                     move = random.choices(list(moves), moves.values())[0]
-                    if found := judge.saved.saved_loss(board, move):
-                        losses[color, board.fullmove_number].append(min(found[0] / 100, cap))
+                    if found := judge.saved.settled_delta(board, move):
+                        deltas[color, board.fullmove_number].append(min(found[0] / 100, cap))
                     else:
                         skipped[board.fullmove_number] += 1
                 else:
@@ -81,10 +81,10 @@ def main():
             bar.update(min(round(elapsed), bar.total) - bar.n)
 
     result = {"lines": lines, "white": [], "black": [], "both": []}
-    print(f"\n{lines} lines. Average loss at each move, and in total:")
+    print(f"\n{lines} lines. Average delta at each move, and in total:")
     total = 0
     for number in range(1, MOVES + 1):
-        white, black = losses["white", number], losses["black", number]
+        white, black = deltas["white", number], deltas["black", number]
         for name, found in (("white", white), ("black", black), ("both", white + black)):
             result[name].append(round(float(np.mean(found)), 3) if len(found) >= MIN_TRIES else None)
         both = white + black

@@ -12,7 +12,7 @@ Every event has `t` (UTC time) and `type`:
   help      "Show top moves" was clicked
   new       "New game" was clicked
   n         N was changed, to `n`
-  verdict   how good a move is. `loss` is in centipawns. If a position and move
+  verdict   how good a move is. `loss` (its delta) is in centipawns. If a position and move
             has several, the last counts. Old ones with `at_least` true were only
             guesses, so they're ignored and those moves are checked again.
 All but verdicts have `line`, which identifies the game, `color` (yours) and
@@ -113,14 +113,14 @@ def first_tries(events, color=None):
 
 
 def summarize(items, good, rules):
-    """Average loss in pawns and counts, for tries that have a result."""
+    """Average delta in pawns and counts, for tries that have a result."""
     costs = [item["cost"] for item in items]
-    losses = [item["loss"] for item in items if not item["helped"]]
+    deltas = [item["delta"] for item in items if not item["helped"]]
     return {"tries": len(items),
-            "loss": sum(costs) / len(costs) if costs else None,
-            "bad": sum(loss > good for loss in losses),
-            "big": sum(loss > rules["big"] for loss in losses),
-            "helped": len(items) - len(losses)}
+            "delta": sum(costs) / len(costs) if costs else None,
+            "bad": sum(delta > good for delta in deltas),
+            "big": sum(delta > rules["big"] for delta in deltas),
+            "helped": len(items) - len(deltas)}
 
 
 def to_san(moves):
@@ -132,7 +132,7 @@ def to_san(moves):
 
 
 def running_totals(averages):
-    """Add up average losses. Past a move without one, the total isn't known."""
+    """Add up average deltas. Past a move without one, the total isn't known."""
     totals, total = [], 0
     for average in averages:
         total = None if total is None or average is None else total + average
@@ -141,10 +141,10 @@ def running_totals(averages):
 
 
 def statistics(history, good, rules, typical, color=None):
-    """Everything in the stats window, with losses in pawns.
+    """Everything in the stats window, with deltas in pawns.
 
-    `good` is the largest loss that's still good, and `rules` is the [stats]
-    section of the settings. `typical` has the average loss at each move number
+    `good` is the largest delta that's still good, and `rules` is the [stats]
+    section of the settings. `typical` has the average delta at each move number
     for a typical player, from typical_player.py.
     """
     events = history.snapshot()
@@ -154,8 +154,8 @@ def statistics(history, good, rules, typical, color=None):
         if item["helped"]:
             item["cost"] = rules["helped"]
         elif verdict:
-            item["loss"] = round_score(verdict["loss"]) / 100
-            item["cost"] = min(item["loss"], rules["cap"])
+            item["delta"] = round_score(verdict["loss"]) / 100
+            item["cost"] = min(item["delta"], rules["cap"])
         else:
             waiting += 1
             continue
@@ -168,7 +168,7 @@ def statistics(history, good, rules, typical, color=None):
     rows = [{"number": number, **summarize(by_number[number][-rules["window"]:], good, rules)}
             for number in range(1, max(by_number, default=0) + 1)]
     typical_totals = running_totals(typical.get(color or "both", []))
-    for i, total in enumerate(running_totals(row["loss"] for row in rows)):
+    for i, total in enumerate(running_totals(row["delta"] for row in rows)):
         rows[i]["total"] = total
         rows[i]["typical"] = typical_totals[i] if i < len(typical_totals) else None
 
@@ -183,7 +183,7 @@ def statistics(history, good, rules, typical, color=None):
         row = summarize(items, good, rules)
         if row["bad"] or row["helped"]:
             costly.append({"moves": to_san(items[-1]["moves"]) or "Starting position", **row})
-    costly.sort(key=lambda row: -row["loss"] * row["tries"])
+    costly.sort(key=lambda row: -row["delta"] * row["tries"])
 
     return {
         "lines": len({e["line"] for e in events if e["type"] == "move" and e["by"] == "me"

@@ -138,9 +138,9 @@ def create_app(config, judge, opponent, history, typical, settings_file):
 
     def describe(board, move, played, total):
         """How bad and how popular a move is, with None for what isn't known."""
-        loss = judge.saved.shown_loss(board, move)
+        delta = judge.saved.shown_delta(board, move)
         return {"uci": move.uci(), "san": board.san(move),
-                "loss": None if loss is None else loss / 100,
+                "delta": None if delta is None else delta / 100,
                 "share": played / total if total else None}
 
     @app.post("/api/last")
@@ -159,8 +159,8 @@ def create_app(config, judge, opponent, history, typical, settings_file):
         found = []
         for move, played, total in opponent.options(board):
             option = describe(board, move, played, total)
-            loss = option["loss"]
-            found.append(((loss is None, loss or 0, -played), option))
+            delta = option["delta"]
+            found.append(((delta is None, delta or 0, -played), option))
         found.sort(key=lambda item: item[0])
         return jsonify([option for _, option in found])
 
@@ -170,8 +170,8 @@ def create_app(config, judge, opponent, history, typical, settings_file):
         board = read_moves(request.get_json()["moves"])
         moves, done, depth, error = judge.list_top(board)
         return jsonify({
-            "moves": [{"uci": move.uci(), "san": board.san(move), "loss": loss / 100}
-                      for move, loss in moves.items()],
+            "moves": [{"uci": move.uci(), "san": board.san(move), "delta": delta / 100}
+                      for move, delta in moves.items()],
             "score": score_text(judge.listing_score(board)), "done": done, "depth": depth, "error": error})
 
     @app.get("/api/stats")

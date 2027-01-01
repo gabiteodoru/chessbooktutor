@@ -162,32 +162,32 @@ def verdict(world, line, uci):
     return world.judge.verdict(board, chess.Move.from_uci(uci))
 
 
-@pytest.mark.parametrize("uci, level, loss", [
+@pytest.mark.parametrize("uci, level, delta", [
     ("e2e4", "good", 0), ("b1c3", "good", 0.3), ("f2f3", "bad", 0.8)])
-def test_saved_scores_settle_it(world, uci, level, loss):
+def test_saved_scores_settle_it(world, uci, level, delta):
     found = verdict(world, "", uci)
-    assert (found["state"], found["level"], found["loss"]) == ("done", level, loss)
+    assert (found["state"], found["level"], found["delta"]) == ("done", level, delta)
     assert not world.stockfish.searches
 
 
-def test_loss_is_from_the_movers_side(world):
-    assert verdict(world, "e2e4", "a7a6")["loss"] == 0.6
+def test_delta_is_from_the_movers_side(world):
+    assert verdict(world, "e2e4", "a7a6")["delta"] == 0.6
 
 
-@pytest.mark.parametrize("score, loss, level", [(-150, 170, "bad"), (10, 10, "good")])
-def test_unlisted_move_is_not_called_bad_until_stockfish_says_so(world, score, loss, level):
+@pytest.mark.parametrize("score, delta, level", [(-150, 170, "bad"), (10, 10, "good")])
+def test_unlisted_move_is_not_called_bad_until_stockfish_says_so(world, score, delta, level):
     found = verdict(world, "", "h2h4")
-    assert (found["state"], found["level"], found["loss"]) == ("checking", None, None)
-    result = {"best": chess.Move.from_uci("e2e4"), "best_score": 20, "score": score, "loss": loss}
+    assert (found["state"], found["level"], found["delta"]) == ("checking", None, None)
+    result = {"best": chess.Move.from_uci("e2e4"), "best_score": 20, "score": score, "delta": delta}
     world.stockfish.progress(depth=8, bad=False, **result)
     found = verdict(world, "", "h2h4")  # updates live
-    assert (found["level"], found["depth"], found["loss"]) == (None, 8, loss / 100)
+    assert (found["level"], found["depth"], found["delta"]) == (None, 8, delta / 100)
     world.stockfish.finish(depth=20, bad=level == "bad", **result)
     found = verdict(world, "", "h2h4")
-    assert (found["state"], found["level"], found["loss"]) == ("done", level, loss / 100)
+    assert (found["state"], found["level"], found["delta"]) == ("done", level, delta / 100)
     # The arrows agree with the verdict.
-    top = {move.uci(): loss for move, loss in world.judge.list_top(chess.Board())[0].items()}
-    assert top.get("h2h4") == (loss if level == "good" else None)
+    top = {move.uci(): delta for move, delta in world.judge.list_top(chess.Board())[0].items()}
+    assert top.get("h2h4") == (delta if level == "good" else None)
     assert top["f2f3"] == 80  # bad, but listed
 
 
@@ -200,13 +200,13 @@ def test_old_guesses_are_checked_again(world):
     assert verdict(world, "", "h2h4")["state"] == "checking"
 
 
-@pytest.mark.parametrize("loss, level", [(34, "good"), (35, "bad")])
-def test_stockfish_settles_the_rest_and_it_is_kept(world, loss, level):
+@pytest.mark.parametrize("delta, level", [(34, "good"), (35, "bad")])
+def test_stockfish_settles_the_rest_and_it_is_kept(world, delta, level):
     assert verdict(world, "a2a3", "a7a5")["state"] == "checking"
     assert verdict(world, "a2a3", "a7a5")["state"] == "checking"
     assert len(world.stockfish.searches) == 1
     world.stockfish.finish(depth=20, best=chess.Move.from_uci("e7e5"), best_score=0,
-                           score=loss, loss=loss, bad=False)
+                           score=delta, delta=delta, bad=False)
     world.build()  # as after a restart
     found = verdict(world, "a2a3", "a7a5")
     assert (found["state"], found["level"]) == ("done", level)
@@ -229,7 +229,7 @@ def test_shallow_scores_are_not_trusted(world):
 
 def top_after_a3(world):
     moves, done, *_ = world.judge.list_top(after("a2a3"))
-    return {move.uci(): loss for move, loss in moves.items()}, done
+    return {move.uci(): delta for move, delta in moves.items()}, done
 
 
 @pytest.mark.parametrize("depth", [20, 15])  # 15 is too shallow to be used later
@@ -243,12 +243,12 @@ def test_top_moves_match_verdicts_once_the_search_is_done(world, depth):
     world.stockfish.finish(depth=depth, scores=as_moves({"d7d5": 40, "e7e5": 50, "g8f6": 60}))
     assert top_after_a3(world) == ({"e7e5": 0, "d7d5": 10, "g8f6": 20}, True)
     assert not world.stockfish.searches
-    assert verdict(world, "a2a3", "d7d5")["loss"] == 0.1
+    assert verdict(world, "a2a3", "d7d5")["delta"] == 0.1
 
 
 def test_listing_that_disagrees_is_settled_by_a_deeper_search(world):
     world.scores.add("a2a3", 48, {"e7e5": 0, "d7d5": 10})
-    assert verdict(world, "a2a3", "d7d5")["loss"] == 0.1
+    assert verdict(world, "a2a3", "d7d5")["delta"] == 0.1
     top_after_a3(world)
     world.stockfish.finish(depth=20, scores=as_moves({"e7e5": 0, "g8f6": 10, "d7d5": 50}))
     assert world.stockfish.searches[-1][0].deeper
@@ -260,22 +260,22 @@ def test_listing_that_disagrees_is_settled_by_a_deeper_search(world):
     assert top_after_a3(world) == ({"e7e5": 0, "g8f6": 10, "d7d5": 60}, True)
     world.build()  # as after a restart
     found = verdict(world, "a2a3", "d7d5")  # replaces the earlier verdict
-    assert (found["level"], found["loss"]) == ("bad", 0.6)
+    assert (found["level"], found["delta"]) == ("bad", 0.6)
 
 
-@pytest.mark.parametrize("error, loss", [(None, 0.2), ("crashed", 0.5)])
-def test_check_that_disagrees_is_settled_by_a_deeper_search(world, error, loss):
+@pytest.mark.parametrize("error, delta", [(None, 0.2), ("crashed", 0.5)])
+def test_check_that_disagrees_is_settled_by_a_deeper_search(world, error, delta):
     world.scores.add("a2a3", 48, {"e7e5": 0, "d7d5": 30})
     verdict(world, "a2a3", "g8f6")
     best = chess.Move.from_uci("d7d5")  # 0.3 behind in the saved list
-    world.stockfish.finish(depth=20, best=best, best_score=0, score=50, loss=50, bad=True)
+    world.stockfish.finish(depth=20, best=best, best_score=0, score=50, delta=50, bad=True)
     assert verdict(world, "a2a3", "g8f6")["state"] == "checking"
     if error:
         world.stockfish.finish(error=error)
     else:
-        world.stockfish.finish(depth=25, best=best, best_score=0, score=20, loss=20, bad=False)
+        world.stockfish.finish(depth=25, best=best, best_score=0, score=20, delta=20, bad=False)
     found = verdict(world, "a2a3", "g8f6")
-    assert (found["state"], found["loss"]) == ("done", loss)
+    assert (found["state"], found["delta"]) == ("done", delta)
 
 
 def test_mates():
@@ -348,8 +348,8 @@ def test_only_the_first_try_counts(world):
     play(world, "a", "e2e4 e7e5 g1f3")  # took it back and tried again
     play(world, "b", "e2e4 e7e5 g1f3")
     first, second = stats(world)["numbers"]
-    assert (first["tries"], first["bad"], first["loss"]) == (2, 1, 0.4)
-    assert (second["tries"], second["bad"], second["loss"]) == (2, 0, 0)
+    assert (first["tries"], first["bad"], first["delta"]) == (2, 1, 0.4)
+    assert (second["tries"], second["bad"], second["delta"]) == (2, 0, 0)
     assert first["total"] == second["total"] == 0.4
     assert (first["typical"], second["typical"]) == (0.1, 0.4)
 
@@ -361,7 +361,7 @@ def test_looking_first_is_a_miss_but_looking_after_is_not(world):
     play(world, "b", "e2e4")
     world.history.add("help", line="b", **start)
     row = stats(world)["numbers"][0]
-    assert (row["helped"], row["bad"], row["loss"]) == (1, 0, 0.5)  # 1 pawn and 0
+    assert (row["helped"], row["bad"], row["delta"]) == (1, 0, 0.5)  # 1 pawn and 0
 
 
 def test_after_a_takeback_neither_looking_nor_a_worse_move_costs_more(world):
@@ -371,7 +371,7 @@ def test_after_a_takeback_neither_looking_nor_a_worse_move_costs_more(world):
     world.history.add("help", line="a", **start)
     play(world, "a", "f2f3")
     row = stats(world)["numbers"][0]
-    assert (row["tries"], row["helped"], row["bad"], row["loss"]) == (1, 0, 0, 0.3)
+    assert (row["tries"], row["helped"], row["bad"], row["delta"]) == (1, 0, 0, 0.3)
 
 
 def test_blunders_are_capped_but_counted(world):
@@ -380,14 +380,14 @@ def test_blunders_are_capped_but_counted(world):
     world.history.add_verdict({"position": chess.Board().epd(), "move": "g2g4", "loss": 900,
                                "at_least": False, "depth": 20, "source": "test"})
     row = stats(world)["numbers"][0]
-    assert (row["loss"], row["big"]) == (1, 1)
+    assert (row["delta"], row["big"]) == (1, 1)
 
 
 def test_only_the_latest_tries_count_by_move_number(world):
     play(world, "old", "f2f3")
     for i in range(50):
         play(world, f"a{i}", "e2e4")
-    assert stats(world)["numbers"][0]["loss"] == 0
+    assert stats(world)["numbers"][0]["delta"] == 0
 
 
 def test_moves_after_a_chosen_one_are_separate(world):
@@ -401,12 +401,12 @@ def test_groups_and_costly_positions(world):
     play(world, "a", "e2e4 e7e5 d1h5", by={1: "good"})
     play(world, "b", "e2e4 e7e5 g1f3")
     found = stats(world)
-    groups = {g["name"]: (g["loss"], g["tries"]) for g in found["groups"]}
+    groups = {g["name"]: (g["delta"], g["tries"]) for g in found["groups"]}
     assert groups["After good moves"] == (0.5, 1)
     assert groups["After popular moves"] == (0, 1)
     assert groups["Positions new to you"] == (0.25, 2)
     assert groups["Positions seen before"] == (0, 2)
-    assert [(c["moves"], c["loss"], c["tries"]) for c in found["costly"]] == [
+    assert [(c["moves"], c["delta"], c["tries"]) for c in found["costly"]] == [
         ("1. e4 e5", 0.25, 2)]
     assert stats(world, color="black")["numbers"] == []
 
@@ -571,14 +571,14 @@ def test_live_progress_then_late_verdict(ui, world):
     ui.drag("a2", "a3")
     ui.settle(4)
     ui.wait_text("#verdict", "Checking 2. a3")
-    world.stockfish.progress(depth=9, best=best, best_score=30, score=5, loss=25, bad=False)
+    world.stockfish.progress(depth=9, best=best, best_score=30, score=5, delta=25, bad=False)
     ui.wait_text("#search", "Depth 9: +0.1, 0.3 behind the best move")
     world.scores.add("e2e4 c7c6 a2a3 d7d5", 40, {"e4d5": 0})
     world.scores.add("e2e4 c7c6 a2a3 d7d5 e4d5 c6d5", 40, {"d2d4": 0})
     ui.drag("e4", "d5")  # play on before it's finished
     ui.settle(6)
     ui.wait_text("#verdict", "3. exd5: best move.")
-    world.stockfish.finish(depth=20, best=best, best_score=30, score=-90, loss=120, bad=True)
+    world.stockfish.finish(depth=20, best=best, best_score=30, score=-90, delta=120, bad=True)
     ui.wait_text("#late", "2. a3: 1.2 behind the best move.")
     ui.page.click("#late button")
     ui.settle(2)
@@ -588,7 +588,7 @@ def test_live_progress_then_late_verdict(ui, world):
 def test_bad_move_is_flagged_early_and_not_repeated(choosing, world):
     choosing.play("e2e4", "c7c6", "a2a3")
     best = chess.Move.from_uci("d2d4")
-    world.stockfish.progress(depth=12, best=best, best_score=30, score=-100, loss=130, bad=True)
+    world.stockfish.progress(depth=12, best=best, best_score=30, score=-100, delta=130, bad=True)
     choosing.wait_text("#verdict", "2. a3: 1.3 behind the best move so far.")
     assert choosing.page.locator("#verdict.bad").count() == 1
     choosing.play("d7d5", "e4d5")
@@ -687,19 +687,19 @@ def test_captured_pieces(choosing):
 
 
 def test_arrow_colors(ui):
-    colors = ui.page.evaluate("[0, 0.1, 0.2, 0.3, 0.4, 0.7, 1, 3, null].map(lossColor)")
+    colors = ui.page.evaluate("[0, 0.1, 0.2, 0.3, 0.4, 0.7, 1, 3, null].map(deltaColor)")
     assert colors[:4] == ui.page.evaluate("GREENS")
     assert colors[4:] == ["hsl(20 100% 46%)", "hsl(10 100% 44%)", "hsl(0 100% 42%)",
                           "hsl(0 100% 42%)", "#6b7280"]
 
 
-def test_opponent_losses_as_white(world):
+def test_opponent_deltas_as_white(world):
     world.popularity.add("", {"e2e4": 100, "f2f3": 60, "h2h4": 50, "a2a4": 40})
     # Neither is in the list of White's moves. h4 is good by its own score.
     world.scores.add("h2h4", 40, {"e7e5": 10})
     found = world.app.test_client().post("/api/options", json={"moves": []}).get_json()
-    losses = {option["uci"]: option["loss"] for option in found}
-    assert losses == {"e2e4": 0, "d2d4": 0, "g1f3": 0, "h2h4": 0.1, "b1c3": 0.3,
+    deltas = {option["uci"]: option["delta"] for option in found}
+    assert deltas == {"e2e4": 0, "d2d4": 0, "g1f3": 0, "h2h4": 0.1, "b1c3": 0.3,
                       "f2f3": 0.8, "a2a4": None}
     assert found[-1]["uci"] == "a2a4"
 
@@ -725,7 +725,7 @@ def test_stockfish_scores_a_position_without_a_score(choosing, world):
     # Only the check of a3, which finds the score too.
     assert [type(search).__name__ for search, _ in world.stockfish.searches] == ["Check"]
     world.stockfish.finish(depth=20, best=chess.Move.from_uci("e2e4"), best_score=20, score=10,
-                           loss=10, bad=False)
+                           delta=10, bad=False)
     choosing.wait_text("#score", "+0.1")
     choosing.play("h7h6")
     choosing.page.wait_for_function("scoring")
@@ -894,7 +894,7 @@ def test_real_stockfish(world):
         board = after("d2d4", "d7d5")
         move, by = world.opponent.pick(board)
         assert by == "stockfish"
-        assert 0 <= world.judge.saved.shown_loss(board, move) <= world.judge.good
+        assert 0 <= world.judge.saved.shown_delta(board, move) <= world.judge.good
     finally:
         engine.close()
 

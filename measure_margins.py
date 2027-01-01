@@ -7,7 +7,7 @@
 Run with: uv run measure_margins.py [--minutes 5]
 Picks random positions from moves 3-8 of real games, and a random move in each,
 from those with a deep saved analysis. Then it checks the move just as the drill
-app does, and compares its loss at every depth with the saved one.
+app does, and compares its delta at every depth with the saved one.
 
 "Too high by" is how much worse than it really was a move looked. The margin has
 to cover that, or the app would call good moves bad. The saved scores aren't
@@ -25,22 +25,22 @@ import numpy as np
 from tqdm import tqdm
 
 from position_index import HERE, Popularity, Scores
-from saved_scores import best_score, get_loss
+from saved_scores import best_score, get_delta
 from stockfish import Check, Stockfish
 
 DEEP = 30
 
 
 class Recorder(Check):
-    """A check that keeps the loss at every depth, and when it was reached."""
+    """A check that keeps the delta at every depth, and when it was reached."""
 
     def __init__(self, board, move):
-        super().__init__(board, move, get_loss, self.record)
+        super().__init__(board, move, get_delta, self.record)
         self.start = time.monotonic()
         self.found = {}
 
-    def record(self, depth, loss):
-        self.found[depth] = loss, time.monotonic() - self.start
+    def record(self, depth, delta):
+        self.found[depth] = delta, time.monotonic() - self.start
         return False
 
 
@@ -74,7 +74,7 @@ def main():
                     continue
                 saved = max(deep, key=lambda a: a[0])[1]
                 move = random.choice(list(saved))
-                true_loss = get_loss(board, best_score(board, saved), saved[move])
+                true_delta = get_delta(board, best_score(board, saved), saved[move])
                 check = Recorder(board, move)
                 stockfish.submit(check, lambda _: None)
                 while not check.done:
@@ -82,8 +82,8 @@ def main():
                 if check.error:
                     raise SystemExit(f"Stockfish failed: {check.error}")
                 done += 1
-                for depth, (loss, took) in check.found.items():
-                    errors[depth].append(loss - true_loss)
+                for depth, (delta, took) in check.found.items():
+                    errors[depth].append(delta - true_delta)
                     times[depth].append(took)
                 bar.set_postfix_str(f"{done} positions")
                 bar.update(min(round(time.monotonic() - start), bar.total) - bar.n)

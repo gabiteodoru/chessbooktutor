@@ -2,12 +2,12 @@
 
 They come from the scores index (Lichess) and the live cache (our own Stockfish
 results). Nothing here starts a search: judging.py does that when these don't
-settle it. Scores are centipawns from White's point of view, and losses are
+settle it. Scores are centipawns from White's point of view, and deltas are
 centipawns for the player who moved.
 
 Scores are rounded to a tenth of a pawn as they come in, from saved lists or from
 Stockfish, because finer differences are mostly noise. Files keep them unrounded.
-Losses from different analyses can be compared, but scores can't: one analysis
+Deltas from different analyses can be compared, but scores can't: one analysis
 often scores the whole position higher.
 """
 
@@ -44,28 +44,28 @@ def score_text(score):
     return f"{round_score(score) / 100:+.1f}"
 
 
-def get_loss(board, best, score):
+def get_delta(board, best, score):
     """How much worse `score` is than `best` for the side to move."""
     best, score = (max(-CAP, min(CAP, s)) for s in (best, score))
     return max(0, best - score if board.turn == chess.WHITE else score - best)
 
 
-def rounded_loss(board, best, score):
-    return get_loss(board, round_score(best), round_score(score))
+def rounded_delta(board, best, score):
+    return get_delta(board, round_score(best), round_score(score))
 
 
 def best_score(board, scores):
     return (max if board.turn == chess.WHITE else min)(scores.values())
 
 
-def get_losses(board, scores):
-    """{move: loss} within one analysis."""
+def get_deltas(board, scores):
+    """{move: delta} within one analysis."""
     top = best_score(board, scores)
-    return {move: rounded_loss(board, top, score) for move, score in scores.items()}
+    return {move: rounded_delta(board, top, score) for move, score in scores.items()}
 
 
-def best_first(losses, most=None):
-    return dict(sorted(losses.items(), key=lambda item: item[1])[:most])
+def best_first(deltas, most=None):
+    return dict(sorted(deltas.items(), key=lambda item: item[1])[:most])
 
 
 class LiveCache:
@@ -138,28 +138,28 @@ class SavedScores:
     def reach(self, board, analysis):
         """How far behind the best the last listed move is."""
         top = best_score(board, analysis.scores)
-        return max(get_loss(board, top, score) for score in analysis.scores.values())
+        return max(get_delta(board, top, score) for score in analysis.scores.values())
 
-    def saved_loss(self, board, move):
-        """Return (loss, depth, source), or None if nothing saved settles it.
+    def settled_delta(self, board, move):
+        """Return (delta, depth, source), or None if nothing saved settles it.
 
         A move missing from a list isn't assumed to be bad, since good ones can be.
         """
         found = self.analyses(board, self.min_depth)
         for a in found:
             if move in a.scores:
-                loss = get_loss(board, best_score(board, a.scores), a.scores[move])
-                return loss, a.depth, a.source
+                delta = get_delta(board, best_score(board, a.scores), a.scores[move])
+                return delta, a.depth, a.source
         # The position after the move may have its own score. That's a different
         # analysis, so only trust it when the answer is clear.
         child = board.copy(stack=False)
         child.push(move)
         after = self.analyses(child, self.min_depth)
         if found and after:
-            loss = get_loss(board, best_score(board, found[0].scores),
-                            best_score(child, after[0].scores))
-            if loss <= self.good - self.close or loss > self.good + 2 * self.close:
-                return loss, min(found[0].depth, after[0].depth), after[0].source
+            delta = get_delta(board, best_score(board, found[0].scores),
+                              best_score(child, after[0].scores))
+            if delta <= self.good - self.close or delta > self.good + 2 * self.close:
+                return delta, min(found[0].depth, after[0].depth), after[0].source
         return None
 
     def position_score(self, board):
@@ -187,23 +187,23 @@ class SavedScores:
             score, depth = self.move_score(before, before.pop())
         return score, depth
 
-    def shown_loss(self, board, move):
-        """The loss to show on an arrow, or None if there's no score to go by.
+    def shown_delta(self, board, move):
+        """The delta to show on an arrow, or None if there's no score to go by.
 
-        Like saved_loss(), but also uses shallow scores and close calls, since
+        Like settled_delta(), but also uses shallow scores and close calls, since
         Stockfish doesn't check these.
         """
         found = self.analyses(board)
         for a in found:
             if move in a.scores:
-                return get_losses(board, a.scores)[move]
+                return get_deltas(board, a.scores)[move]
         score, _ = self.move_score(board, move)
         if not found or score is None:
             return None
-        return get_loss(board, best_score(board, found[0].scores), score)
+        return get_delta(board, best_score(board, found[0].scores), score)
 
     def top_moves(self, board):
-        """{move: loss} for the best moves in saved lists, good or not, best first.
+        """{move: delta} for the best moves in saved lists, good or not, best first.
 
         Good moves count even if they aren't in a list. Bad ones that were only
         checked because you played them don't, as better ones may be unknown.
@@ -211,23 +211,23 @@ class SavedScores:
         found = self.good_moves(board)
         for a in self.analyses(board, self.min_depth):
             if a.ranked:
-                found |= {move: self.saved_loss(board, move)[0] for move in a.scores}
+                found |= {move: self.settled_delta(board, move)[0] for move in a.scores}
         return best_first(found, LISTED)
 
     def good_moves(self, board):
-        """{move: loss} for every move known to be good, best first."""
+        """{move: delta} for every move known to be good, best first."""
         found = {}
         for a in self.analyses(board, self.min_depth):
             for move in a.scores:
                 if move not in found:
-                    loss, *_ = self.saved_loss(board, move)
-                    if loss <= self.good:
-                        found[move] = loss
+                    delta, *_ = self.settled_delta(board, move)
+                    if delta <= self.good:
+                        found[move] = delta
         # Good moves you've played yourself, unless saved scores now say otherwise.
         for uci, verdict in self.history.verdicts_at(board.epd()).items():
-            move, loss = chess.Move.from_uci(uci), round_score(verdict["loss"])
-            if loss <= self.good and move not in found and not self.saved_loss(board, move):
-                found[move] = loss
+            move, delta = chess.Move.from_uci(uci), round_score(verdict["loss"])
+            if delta <= self.good and move not in found and not self.settled_delta(board, move):
+                found[move] = delta
         return best_first(found)
 
     def is_complete(self, board):

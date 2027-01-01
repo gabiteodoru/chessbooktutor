@@ -102,8 +102,8 @@ class Opponent:
         except RuntimeError as error:
             print(f"Stockfish couldn't pick a move: {error!r}")
             raise RuntimeError("No saved moves here, and Stockfish isn't working") from error
-        return random.choice([move for move, loss in found.items()
-                              if loss <= self.judge.good]), "stockfish"
+        return random.choice([move for move, delta in found.items()
+                              if delta <= self.judge.good]), "stockfish"
 
     def options(self, board):
         """Every move the opponent could play, as [(move, times played, total)]."""

@@ -8,8 +8,8 @@ stockfish.py runs them.
 import threading
 import time
 
-from saved_scores import (LISTED, SavedScores, best_first, best_score, get_losses, round_score,
-                          rounded_loss, score_text)
+from saved_scores import (LISTED, SavedScores, best_first, best_score, get_deltas, round_score,
+                          rounded_delta, score_text)
 from stockfish import Check, Listing
 
 
@@ -29,12 +29,12 @@ class Judge:
 
     # ---- Verdicts ----
 
-    def level(self, loss):
-        return "good" if round_score(loss) <= self.good else "bad"
+    def level(self, delta):
+        return "good" if round_score(delta) <= self.good else "bad"
 
-    def is_bad_early(self, depth, loss):
+    def is_bad_early(self, depth, delta):
         margins = [margin for start, margin in self.margins if depth >= start]
-        return bool(margins) and loss > self.good + margins[-1]
+        return bool(margins) and delta > self.good + margins[-1]
 
     def verdict(self, board, move):
         """What's known about a move so far, starting a check if it's needed.
@@ -47,21 +47,21 @@ class Judge:
             check = self.checks.get(key)
             if not check and (saved := self.history.verdicts_at(key[0]).get(key[1])):
                 # Later searches may have changed what the arrows show, so keep up.
-                now = self.saved.saved_loss(board, move)
+                now = self.saved.settled_delta(board, move)
                 if now and now[0] != round_score(saved["loss"]):
                     saved = self.record(key, *now)
                 return self.describe(board, saved)
             if not check:
                 if board.legal_moves.count() == 1:
                     return self.describe(board, self.record(key, 0, None, "only move"))
-                if found := self.saved.saved_loss(board, move):
+                if found := self.saved.settled_delta(board, move):
                     return self.describe(board, self.record(key, *found))
                 check = self.start_check(board, move)
             return self.describe_check(check)
 
     def start_check(self, board, move, first=None):
         """Have Stockfish check a move, more deeply if `first` has an earlier result."""
-        check = Check(board, move, rounded_loss, self.is_bad_early)
+        check = Check(board, move, rounded_delta, self.is_bad_early)
         check.first, check.deeper = first, first is not None
         self.checks[board.epd(), move.uci()] = check
         self.stockfish.submit(check, self.finish)
@@ -69,18 +69,18 @@ class Judge:
 
     def disagrees(self, board, scores):
         """Whether a new search puts a move much nearer or further from the best
-        than what's already saved. Compares losses, since scores can all shift."""
+        than what's already saved. Compares deltas, since scores can all shift."""
         saved = self.saved.analyses(board, self.saved.min_depth)
-        for move, loss in get_losses(board, scores).items():
+        for move, delta in get_deltas(board, scores).items():
             for a in saved:
                 if move in a.scores:
-                    if abs(loss - get_losses(board, a.scores)[move]) > self.disagree:
+                    if abs(delta - get_deltas(board, a.scores)[move]) > self.disagree:
                         return True
                     break
         return False
 
-    def record(self, key, loss, depth, source):
-        verdict = {"position": key[0], "move": key[1], "loss": loss,
+    def record(self, key, delta, depth, source):
+        verdict = {"position": key[0], "move": key[1], "loss": delta,
                    "depth": depth, "source": source}
         self.history.add_verdict(verdict)
         return verdict
@@ -98,7 +98,7 @@ class Judge:
             disagrees = not check.deeper and self.disagrees(check.board, scores)
             self.live.add_analysis(
                 check.board, progress["depth"], scores, ranked=False, decides=check.deeper)
-            result = progress["loss"], progress["depth"], "Stockfish"
+            result = progress["delta"], progress["depth"], "Stockfish"
             if disagrees:
                 self.start_check(check.board, check.move, first=result)
                 return
@@ -107,18 +107,18 @@ class Judge:
 
     def describe(self, board, verdict):
         return {"state": "done", "level": self.level(verdict["loss"]),
-                "loss": round_score(verdict["loss"]) / 100,
+                "delta": round_score(verdict["loss"]) / 100,
                 "depth": verdict["depth"], "source": verdict["source"], "score": None}
 
     def describe_check(self, check):
         progress = check.progress
         reply = {"state": "error" if check.error else "checking", "level": None,
-                 "loss": None, "depth": None, "source": "Stockfish", "score": None}
+                 "delta": None, "depth": None, "source": "Stockfish", "score": None}
         if progress:
-            reply |= {"depth": progress["depth"], "loss": round_score(progress["loss"]) / 100,
+            reply |= {"depth": progress["depth"], "delta": round_score(progress["delta"]) / 100,
                       "score": score_text(progress["score"])}
             if progress["bad"]:
-                reply["level"] = self.level(progress["loss"])
+                reply["level"] = self.level(progress["delta"])
         return reply
 
     # ---- Positions without a score ----
@@ -180,7 +180,7 @@ class Judge:
         return score
 
     def list_top(self, board):
-        """Return ({move: loss}, done, depth reached, error)."""
+        """Return ({move: delta}, done, depth reached, error)."""
         key = board.epd()
         with self.lock:
             listing = self.listings.get(key)
@@ -199,16 +199,16 @@ class Judge:
             scores = listing.first if listing.first and not done else (progress or {}).get("scores")
             if not scores:
                 return self.saved.top_moves(board), done, depth, None
-            top = get_losses(board, scores)
-            # Once done, go by the same saved losses as verdicts do. This search only
+            top = get_deltas(board, scores)
+            # Once done, go by the same saved deltas as verdicts do. This search only
             # decides about moves that nothing saved settles.
             if done:
-                top = {move: loss for move, loss in top.items()
-                       if not self.saved.saved_loss(board, move)} | self.saved.top_moves(board)
+                top = {move: delta for move, delta in top.items()
+                       if not self.saved.settled_delta(board, move)} | self.saved.top_moves(board)
             return best_first(top, LISTED), done, depth, None
 
     def wait_for_top(self, board):
-        """Return {move: loss} like list_top(), once it's done."""
+        """Return {move: delta} like list_top(), once it's done."""
         while True:
             moves, done, _, error = self.list_top(board)
             if error:

@@ -309,10 +309,10 @@ async function copyMoves() {
 const moveName = (at) =>
   `${Math.floor(at / 2) + 1}${at % 2 === 0 ? "." : "..."} ${sans[at] ?? moves[at]}`;
 
-function describeLoss(check) {
-  if (check.loss === null) return "";
-  if (check.loss < 0.05) return "best move";
-  return `${check.loss.toFixed(1)} behind the best move`;
+function describeDelta(check) {
+  if (check.delta === null) return "";
+  if (check.delta < 0.05) return "best move";
+  return `${check.delta.toFixed(1)} behind the best move`;
 }
 
 // The verdict on one of your moves, as text.
@@ -321,15 +321,15 @@ function describeCheck(at) {
   const name = moveName(at);
   if (check.state === "error" && !check.level) return `Couldn't check ${name}.`;
   if (check.state === "checking" && !check.level) return `Checking ${name}…`;
-  return `${name}: ${describeLoss(check)}${check.state === "checking" ? " so far" : ""}.`;
+  return `${name}: ${describeDelta(check)}${check.state === "checking" ? " so far" : ""}.`;
 }
 
 // The opponent's last move, e.g. "1... c5: -0.1, played 16% of the time", with the
 // number colored like the arrows.
 function describeTheirs() {
-  const { loss, share } = theirs;
-  const number = text("span", loss === null ? "no score" : lossLabel(loss));
-  number.style.color = lossColor(loss);
+  const { delta, share } = theirs;
+  const number = text("span", delta === null ? "no score" : deltaLabel(delta));
+  number.style.color = deltaColor(delta);
   return [`${moveName(ply - 1)}: `, number,
     share === null ? ", too few games to tell how popular" : `, played ${formatShare(share)} of the time`];
 }
@@ -350,7 +350,7 @@ function drawStatus() {
   $id("verdict").textContent = check ? describeCheck(last) : "";
   $id("verdict").className = check?.level ?? "";
   $id("search").textContent = check?.state !== "checking" ? ""
-    : check.depth ? `Depth ${check.depth}: ${check.score}, ${describeLoss(check)}`
+    : check.depth ? `Depth ${check.depth}: ${check.score}, ${describeDelta(check)}`
       : "Waiting for Stockfish";
   if (check?.level && check.level !== "good") told.add(last);
 
@@ -400,7 +400,7 @@ function drawMoves() {
   $id("options").replaceChildren(...options.map((option) => {
     const button = document.createElement("button");
     const share = option.share === null ? "" : ` · ${formatShare(option.share)}`;
-    button.textContent = `${option.san} ${lossLabel(option.loss)}${share}`;
+    button.textContent = `${option.san} ${deltaLabel(option.delta)}${share}`;
     button.onclick = () => play(option.uci);
     return button;
   }));
@@ -424,20 +424,20 @@ function centre(square) {
   return myColor() === "white" ? [file + 0.5, 7.5 - rank] : [7.5 - file, rank + 0.5];
 }
 
-// Losses are for the player to move, whichever color that is. They're shown as
+// Deltas are for the player to move, whichever color that is. They're shown as
 // the difference from the best move, so the best is 0 and the rest are negative.
-function lossLabel(loss) {
-  if (loss === null) return "?";
-  return loss < 0.05 ? "0" : `-${loss.toFixed(1)}`;
+function deltaLabel(delta) {
+  if (delta === null) return "?";
+  return delta < 0.05 ? "0" : `-${delta.toFixed(1)}`;
 }
 
 const GREENS = ["#00a63e", "#0b8035", "#0c602a", "#0b431f"]; // 0, -0.1, -0.2, -0.3
 
 // Good moves get darker green as they get worse. Bad ones go from reddish orange
 // at -0.4 to full red at -1.0 and beyond.
-function lossColor(loss) {
-  if (loss === null) return "#6b7280";
-  const tenths = Math.round(loss * 10);
+function deltaColor(delta) {
+  if (delta === null) return "#6b7280";
+  const tenths = Math.round(delta * 10);
   if (tenths < GREENS.length) return GREENS[tenths];
   const badness = Math.min(1, (tenths - 4) / 6);
   return `hsl(${20 * (1 - badness)} 100% ${46 - 4 * badness}%)`;
@@ -445,8 +445,8 @@ function lossColor(loss) {
 
 let labels = []; // centres of the labels drawn so far
 
-function drawArrow({ uci, loss }) {
-  const style = `--arrow: ${lossColor(loss)}`;
+function drawArrow({ uci, delta }) {
+  const style = `--arrow: ${deltaColor(delta)}`;
   const [x1, y1] = centre(uci.slice(0, 2));
   const [x2, y2] = centre(uci.slice(2, 4));
   const length = Math.hypot(x2 - x1, y2 - y1);
@@ -467,7 +467,7 @@ function drawArrow({ uci, loss }) {
   labels.push([cx, cy]);
   const badge = svg("g", { class: "label", style }, $id("overlay"));
   svg("rect", { x: cx - 0.36, y: cy - 0.18, width: 0.72, height: 0.36, rx: 0.18 }, badge);
-  svg("text", { x: cx, y: cy }, badge).textContent = lossLabel(loss);
+  svg("text", { x: cx, y: cy }, badge).textContent = deltaLabel(delta);
   badge.addEventListener("click", () => play(uci));
 }
 
@@ -548,18 +548,18 @@ async function loadStats() {
     return;
   }
   const pawns = (value) => (value === null ? "–" : value.toFixed(2));
-  const counts = (row) => [pawns(row.loss), row.tries, row.bad, row.big, row.helped];
-  const headings = ["Average loss", "Tries", "Red", "Over 1.00", "Looked first"];
+  const counts = (row) => [pawns(row.delta), row.tries, row.bad, row.big, row.helped];
+  const headings = ["Average delta", "Tries", "Red", "Over 1.00", "Looked first"];
   const waiting = stats.waiting ? ` ${stats.waiting} moves haven't been checked yet.` : "";
   body.replaceChildren(
     text("p", `${stats.lines} lines played.${waiting}`),
-    text("p", "Losses are in pawns behind the best move, so lower is better. Only your first try "
+    text("p", "Deltas are in pawns behind the best move, so lower is better. Only your first try "
       + "in each position counts, once per line.", "note"),
     text("h3", "By move number"),
     table(["Your move", "Total so far", "Typical player", ...headings],
       stats.numbers.map((row) => [row.number, pawns(row.total), pawns(row.typical), ...counts(row)])),
     text("p", "From your latest tries at each move number. \"Total so far\" adds up the average "
-      + "losses up to that move. The typical player is rated 1400-1799.", "note"),
+      + "deltas up to that move. The typical player is rated 1400-1799.", "note"),
     text("h3", "By situation"),
     table(["", ...headings], stats.groups.map((row) => [row.name, ...counts(row)])),
     text("h3", "Positions that cost you most"),
