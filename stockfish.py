@@ -1,7 +1,7 @@
 """Run Stockfish in the background for drill.py. Not a script.
 
-Searches run one at a time, newest first. A new one interrupts the current one,
-which starts again later, so what you're waiting for now always comes first.
+Searches run one at a time, in order of urgency. One that has started is never
+interrupted, since that would waste the work it has done.
 """
 
 import threading
@@ -10,6 +10,10 @@ import chess
 import chess.engine
 
 from position_index import encode_mate
+
+# Stockfish clears its memory when told it's a new game. Always naming the same one
+# keeps it, which helps because most positions follow from the one before.
+GAME = object()
 
 
 def white_score(score):
@@ -35,24 +39,21 @@ class Search:
         self._running = []
 
     def stop(self):
+        """Give up, because the app is closing or Stockfish failed."""
         with self.lock:
             self._stopping = True
             for analysis in self._running:
                 analysis.stop()
 
-    def reset(self):
-        self._stopping = False
-        self._running = []
-
     def follow(self, engine, limit, on_info, **options):
         """Search with one engine, passing on every exact score."""
-        with engine.analysis(self.board, limit, game=object(), **options) as analysis:
+        with engine.analysis(self.board, limit, game=GAME, **options) as analysis:
             with self.lock:
                 self._running.append(analysis)
                 if self._stopping:
                     analysis.stop()
             for info in analysis:
-                # An interrupted search can report a line without any moves.
+                # A search that's stopped early can report a line without any moves.
                 if ("score" in info and info.get("pv") and "depth" in info
                         and not info.get("lowerbound") and not info.get("upperbound")):
                     on_info(info)
@@ -142,19 +143,27 @@ class Stockfish:
         self.limit = chess.engine.Limit(depth=config["depth"], time=config["seconds"])
         self.deeper_limit = chess.engine.Limit(
             depth=config["deeper_depth"], time=config["deeper_seconds"])
-        self.waiting = []  # (search, function to call when done); the last runs first
+        self.waiting = []  # (urgency, search, function to call when done), oldest first
         self.current = None
+        self.last = None  # the search before this one
         self.engines = []
         self.closed = False
         self.changed = threading.Condition()
         threading.Thread(target=self._work, daemon=True).start()
 
-    def submit(self, search, on_done):
+    def submit(self, search, on_done, urgency=0):
+        """Queue a search. The lowest `urgency` goes first, then the newest."""
         with self.changed:
-            self.waiting.append((search, on_done))
-            if self.current:
-                self.current.stop()
+            self.waiting.append((urgency, search, on_done))
             self.changed.notify()
+
+    def drop(self, search):
+        """Forget a search if it hasn't started. Return whether it was dropped."""
+        with self.changed:
+            kept = [item for item in self.waiting if item[1] is not search]
+            dropped = len(kept) < len(self.waiting)
+            self.waiting = kept
+            return dropped
 
     def close(self):
         with self.changed:
@@ -178,6 +187,22 @@ class Stockfish:
             except Exception as error:
                 print(f"Couldn't close Stockfish: {error}")
 
+    def _next(self):
+        """Take the most urgent search off the queue, the newest if there are several."""
+        at = min(range(len(self.waiting)), key=lambda i: (self.waiting[i][0], -i))
+        _, search, on_done = self.waiting.pop(at)
+        return search, on_done
+
+    def _put_best_engine_first(self, search):
+        """The first engine does most of the work, so pick the one that remembers more.
+
+        After checking a move, that's the one that studied the move, since this is
+        probably a position that came from it.
+        """
+        if isinstance(self.last, Check) and self.last.board.epd() != search.board.epd():
+            self.engines.reverse()
+        self.last = search
+
     def _work(self):
         try:
             self._start_engines()  # now, so that the first search isn't slow
@@ -191,13 +216,12 @@ class Stockfish:
                     self.changed.wait()
                 if self.closed:
                     return
-                search, on_done = self.waiting.pop()
-                search.reset()
+                search, on_done = self._next()
                 self.current = search
-            limit = self.deeper_limit if search.deeper else self.limit
             try:
                 self._start_engines()
-                search.run(self.engines, limit)
+                self._put_best_engine_first(search)
+                search.run(self.engines, self.deeper_limit if search.deeper else self.limit)
             except Exception as error:
                 if self.closed:
                     return
@@ -209,11 +233,6 @@ class Stockfish:
                 self.current = None
                 if self.closed:
                     return
-                finished = search.progress and search.progress["depth"] >= limit.depth
-                if search._stopping and not search.error and not finished:
-                    # Interrupted: goes just below the search that replaced it.
-                    self.waiting.insert(max(0, len(self.waiting) - 1), (search, on_done))
-                    continue
             if not search.progress and not search.error:
                 search.error = "Stockfish found nothing"
             try:

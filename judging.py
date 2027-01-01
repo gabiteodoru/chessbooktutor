@@ -12,6 +12,12 @@ from saved_scores import (LISTED, SavedScores, best_first, best_score, get_delta
                           rounded_delta, score_text)
 from stockfish import Check, Listing
 
+# How urgent each kind of search is, most urgent first. None interrupts another.
+WAITED_FOR = 0  # the opponent's move, and "Show top moves"
+CHECK = 1  # how good your move was
+SCORE = 2  # a position without a score
+DEEPER = 3  # settling a disagreement, which can take a while
+
 
 class Judge:
     def __init__(self, config, scores, live, history, stockfish):
@@ -26,6 +32,18 @@ class Judge:
         self.checks = {}  # (position, move) -> Check
         self.listings = {}  # position -> Listing
         self.scorings = {}  # position -> Listing of only the best move, to get a score
+        self.here = None  # the position on the board, once the page has shown one
+
+    def look_at(self, board):
+        """Note which position is on the board now, and drop searches that were only
+        for showing an earlier one. Checks stay, since the stats need them."""
+        with self.lock:
+            self.here = board.epd()
+            for searches in (self.listings, self.scorings):
+                for position, search in list(searches.items()):
+                    if (position != self.here and not search.deeper
+                            and self.stockfish.drop(search)):
+                        del searches[position]
 
     # ---- Verdicts ----
 
@@ -64,7 +82,7 @@ class Judge:
         check = Check(board, move, rounded_delta, self.is_bad_early)
         check.first, check.deeper = first, first is not None
         self.checks[board.epd(), move.uci()] = check
-        self.stockfish.submit(check, self.finish)
+        self.stockfish.submit(check, self.finish, DEEPER if check.deeper else CHECK)
         return check
 
     def disagrees(self, board, scores):
@@ -152,7 +170,7 @@ class Judge:
                 search = self.scorings.get(key)
             if not search:
                 search = self.scorings[key] = Listing(board, 1)
-                self.stockfish.submit(search, self.finish_scoring)
+                self.stockfish.submit(search, self.finish_scoring, SCORE)
             if search.error:
                 del self.scorings[key]  # so that asking again tries again
                 return None, None, True, search.error
@@ -210,6 +228,8 @@ class Judge:
     def wait_for_top(self, board):
         """Return {move: delta} like list_top(), once it's done."""
         while True:
+            if self.here not in (None, board.epd()):  # asking again would restart it
+                raise RuntimeError("That position is no longer on the board")
             moves, done, _, error = self.list_top(board)
             if error:
                 raise RuntimeError(error)
@@ -221,7 +241,8 @@ class Judge:
         """List the best moves, more deeply if `first` has an earlier search's scores."""
         listing = self.listings[board.epd()] = Listing(board, LISTED)
         listing.first, listing.deeper = first, first is not None
-        self.stockfish.submit(listing, self.finish_listing)
+        self.stockfish.submit(
+            listing, self.finish_listing, DEEPER if listing.deeper else WAITED_FOR)
         return listing
 
     def finish_listing(self, listing):

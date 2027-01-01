@@ -31,7 +31,7 @@ from judging import Judge
 from opponent import Explorer, Opponent
 from position_index import HERE
 from saved_scores import LiveCache, score_text
-from stockfish import Listing, Stockfish
+from stockfish import Check, Listing, Search, Stockfish
 
 WAIT_MS = 2000  # upper limit; waits end as soon as the page is ready
 TYPICAL = {"white": [0.1, 0.2], "black": [], "both": [0.1, 0.3]}
@@ -72,13 +72,20 @@ class FakePopularity:
 
 
 class FakeStockfish:
-    """Searches wait until a test finishes them."""
+    """Searches wait until a test finishes them. Those in `started` can't be dropped."""
 
     def __init__(self):
-        self.searches = []
+        self.searches, self.started = [], []
 
-    def submit(self, search, on_done):
+    def submit(self, search, on_done, urgency=0):
         self.searches.append((search, on_done))
+
+    def drop(self, search):
+        found = [item for item in self.searches if item[0] is search]
+        if not found or search in self.started:
+            return False
+        self.searches.remove(found[0])
+        return True
 
     def progress(self, **progress):
         self.searches[-1][0].progress = progress
@@ -873,6 +880,85 @@ def test_game_over(choosing):
     assert choosing.page.text_content("#score") == "0-1"
 
 
+# ---- The search queue ----
+
+class SlowSearch(Search):
+    """Runs until a test lets it finish."""
+
+    def __init__(self, name, ran):
+        super().__init__(chess.Board())
+        self.name, self.ran = name, ran
+        self.started, self.release = threading.Event(), threading.Event()
+
+    def run(self, engines, limit):
+        self.ran.append(self.name)
+        self.started.set()
+        assert self.release.wait(5)
+        self.progress = {"depth": 20}
+
+
+@pytest.fixture
+def queue(world, monkeypatch):
+    monkeypatch.setattr(Stockfish, "_start_engines", lambda self: None)
+    queue = Stockfish(world.config["stockfish"])
+    yield queue
+    queue.close()
+
+
+def test_searches_run_by_urgency_and_are_never_interrupted(queue):
+    ran, finished = [], []
+    first = SlowSearch("first", ran)
+    queue.submit(first, finished.append, urgency=3)
+    assert first.started.wait(5)
+    later = {name: SlowSearch(name, ran) for name in ("old", "new", "urgent", "dropped")}
+    for name, urgency in [("old", 1), ("new", 1), ("urgent", 0), ("dropped", 0)]:
+        later[name].release.set()
+        queue.submit(later[name], finished.append, urgency)
+    assert not first._stopping
+    assert queue.drop(later["dropped"])
+    assert not queue.drop(first)  # it has started
+    first.release.set()
+    deadline = time.time() + 5
+    while len(finished) < 4 and time.time() < deadline:
+        time.sleep(0.01)
+    assert ran == ["first", "urgent", "new", "old"]
+
+
+def test_engine_that_studied_your_move_goes_first_next(queue):
+    first, second = object(), object()
+    queue.engines = [first, second]
+    start, next_position = chess.Board(), after("e2e4", "e7e5")
+
+    def leader(search):
+        queue._put_best_engine_first(search)
+        return queue.engines[0]
+
+    def check(board, uci):
+        return Check(board, chess.Move.from_uci(uci), None, None)
+
+    assert leader(check(start, "d2d4")) is first
+    assert leader(check(start, "e2e4")) is first  # another try in the same position
+    assert leader(Listing(next_position, 1)) is second
+    assert leader(check(next_position, "g1f3")) is second
+
+
+def test_leaving_a_position_drops_what_was_only_for_showing_it(world):
+    here, there = after("a2a3"), after("h2h3")
+    world.judge.look_at(here)
+    world.judge.list_top(here)
+    verdict(world, "a2a3", "a7a5")
+    world.judge.look_at(there)
+    assert [type(search) for search, _ in world.stockfish.searches] == [Check]
+    with pytest.raises(RuntimeError):
+        world.judge.wait_for_top(here)
+    # One that has started is kept, and its scores are saved.
+    world.judge.list_top(there)
+    world.stockfish.started.append(world.stockfish.searches[-1][0])
+    world.judge.look_at(here)
+    world.stockfish.finish(depth=20, scores=as_moves({"e7e5": 0, "a7a6": 90}))
+    assert world.judge.saved.position_score(there) == (0, 20)
+
+
 # ---- Real Stockfish, if it's installed ----
 
 def test_real_stockfish(world):
@@ -882,7 +968,7 @@ def test_real_stockfish(world):
         world.stockfish = engine
         world.build()
         lines = [("e2e4 e7e5", "d1g4"), ("e2e4 a7a6", "d2d4")]
-        for line, uci in lines:  # the second interrupts the first
+        for line, uci in lines:
             verdict(world, line, uci)
         deadline = time.time() + 20
         while time.time() < deadline:

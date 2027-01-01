@@ -48,11 +48,14 @@ Built for N from 4 up to about 6-8. For how to use the app, see [The drill app](
 The numbers are settings in `drill_config.toml`.
 
 - **Mix:** each opponent move is a 50/50 draw between popular and good.
-- **Few games:** popularity comes from local games at 1400-1799. Below 100 games, the app asks the opening explorer, at most once per action, and waits up to a second. If that fails, it uses the local games if there are at least 20, otherwise only good moves. If there are no saved good moves either, Stockfish runs the same search as "Show top moves", and the opponent plays one of the moves within 0.3 of the best. This can take 10 seconds, and the check of your last move waits for it. The scores are saved.
+- **Few games:** popularity comes from local games at 1400-1799. Below 100 games, the app asks the opening explorer, at most once per action, and waits up to a second. If that fails, it uses the local games if there are at least 20, otherwise only good moves. If there are no saved good moves either, Stockfish runs the same search as "Show top moves", and the opponent plays one of the moves within 0.3 of the best. This can take 10 seconds, plus any search that's already running. The scores are saved.
 - **One decimal:** scores are rounded to 0.1 as they come in from Lichess or Stockfish, because finer differences are mostly noise (see [How much scores vary](#how-much-scores-vary)). Everything after that uses the rounded scores, so the colors always match the numbers shown. Files keep full precision, so this can change later, and averages in the stats still show two decimals.
   - The goal is to tell good moves from mistakes, not to find the single best move, which isn't well defined without solving chess. So differences within the noise don't matter.
 - **Green or red:** up to 0.3 behind the best is green, and anything more is red. Red means take it back, so that you don't practise positions that come after a bad move. The same 0.3 decides which moves the opponent treats as good.
 - **Stockfish's limit:** depth 20 or 10 seconds, whichever comes first. Two searches run side by side, one for the best move and one for yours, and are compared at the same depth.
+- **Search order:** a search that has started is never interrupted, since that would waste its work. The rest wait in order of urgency: first what you're waiting for (the opponent's move or "Show top moves"), then checks of your moves, missing scores, and deeper searches. The newest goes first within each kind. If you leave a position, searches that were only for showing it are dropped, unless they've started.
+  - The cost is that a deeper search can hold up the next one for up to 30 seconds.
+- **Stockfish's memory** is kept from one search to the next, because most positions follow from the one before. In one test of 4 moves along a line (December 2026), checks took 2.75 seconds in total instead of 3.26.
 - **Calling a move bad early:** Stockfish has no error bars, so `early_margins` sets how far past 0.3 a move has to be at each depth. The current values come from only 14 positions. `uv run measure_margins.py` (5 minutes) measures them better.
 - **Small deltas add up** in the stats, instead of counting as zero. A first test with `uv run small_losses.py` suggests they're real, not just noise: over 4 moves, each pawn of small deltas cost about 0.9 pawns (578 lines, December 2026).
   - Only 19 of those lines had deltas adding up to more than 0.4.
@@ -238,7 +241,7 @@ Code:
 - `drill.py`: the server. `static/` is the page.
 - `saved_scores.py`: the live cache, and which saved score to go by
 - `judging.py`: verdicts, and what Stockfish should search
-- `stockfish.py`: background searches, newest first
+- `stockfish.py`: background searches, most urgent first
 - `opponent.py`: the opponent's moves and the opening explorer
 - `history.py`: the training history and stats
 

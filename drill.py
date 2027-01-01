@@ -83,6 +83,7 @@ def create_app(config, judge, opponent, history, typical, settings_file):
     @app.post("/api/position")
     def position():
         board = read_moves(request.get_json()["moves"])
+        judge.look_at(board)
         sans, captured, replay = [], [], chess.Board()
         for move in board.move_stack:
             if replay.is_capture(move):
