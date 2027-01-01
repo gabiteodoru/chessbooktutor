@@ -2,7 +2,7 @@
 
 Written on 1 January 2027. Gabi wants to understand *why* a move is good or bad, by stepping through Stockfish's line and trying other moves along the way. `explain.py` is an experiment that does this outside the app.
 
-Gabi will settle the [open questions](#open-questions) in a new session, so go through those first. Each step below is its own commit, with tests, and with the README updated. Delete this file when it's done. [PLAN.md](PLAN.md) has the rest of the Stockfish work.
+How it should work is settled: see [Decided](#decided). Each step below is its own commit, with tests, and with the README updated. Delete this file when it's done. [PLAN.md](PLAN.md) has the rest of the Stockfish work.
 
 Terms:
 
@@ -14,7 +14,7 @@ Terms:
 ## What Gabi asked for
 
 - **Always save the line** when a Stockfish search ends. Only the final one, not one for every depth.
-- **A "Why?" button** starts exploring the line, with back and forward buttons. Use arrow symbols (◀ ▶) instead of words, to keep them small.
+- **"Why?" buttons** start exploring the line, with back and forward buttons. Use arrow symbols (◀ ▶) instead of words, to keep them small.
 - **You can always play a move instead.** If it's the line's next move, that just steps forward. If not, it opens a branch: from saved results if we have them, or else from a new search, which is saved too.
 - **Each branch gets its own card,** as in `explain.py`. You can open as many as you like, including branches of branches.
 - **Each move in words,** such as "takes the pawn on e5; check". Gabi likes this and expects it to grow, so it has its own file, `move_words.py`. It only states facts that follow from the rules, without asking Stockfish. It has no tests yet.
@@ -26,19 +26,39 @@ Terms:
   - The line is cut off after 8 half-moves, which can be in the middle of an exchange.
 - **Small icons of captured pieces, for both sides,** instead of numbers such as "White +1".
 
-## Open questions
+## Decided
 
-1. **What happens to the computer's automatic moves?** Gabi hasn't decided. "Why?" shows the best reply, but the computer often plays a popular one instead.
-   - *Suggestion:* exploring is separate from the game. The computer doesn't move, you play both sides, and closing it brings back the game exactly as it was.
-2. **Where does the button go, and for which moves?** Only your bad moves, or also good ones and the opponent's?
-3. **Which captures do the icons show?** Everything taken since the game began, or only since the line began? The second shows better what the line wins. And are they shown under every move, or once per card?
-4. **Where do the cards go?** The app's panel is 320 px wide, and `explain.py` uses up to 640. Each level of branches is also indented, so deep ones get narrow.
-5. **Which extras from `explain.py` should we keep?** Gabi hasn't said:
-   - A blue arrow for the line's next move, which can be switched off to guess it first
-   - Typing in any moves, to explore something that isn't from your game
-6. **Should it search ahead while you look?** One search for the best move plus the 2-3 most popular ones could answer likely questions before you ask. `PLAN.md` decided against searching while you think, but that was about checks.
-7. **How do you close a card?** `explain.py` can't: only reloading or explaining another move clears them. Decide what happens to a card's branches, and where the board goes if it was showing one of them. Folding a card is an alternative. Either way the results stay saved, so opening it again is instant.
-8. **Two ideas we haven't tried:** win/draw/loss chances next to the score (`UCI_ShowWDL`), and saying when a move only looks bad at greater depth, which suggests that the problem is hard to see.
+Settled with Gabi on 1 January 2027. What's most useful is still being explored, so keep the parts separate and easy to move around: the tree of questions, the cards, drawing on the board, and describing moves.
+
+**Starting and leaving**
+
+- **Two buttons:** "Why ♙?" and "Why ♟?", for White's last move and Black's. The computer often replies instantly, so you usually press one after both sides have moved. Each goes straight to its own move, so you never have to take anything back first, and only that move is searched. Where the buttons go doesn't matter much.
+- **The pressed button stays pressed.** Pressing it again brings back the game exactly as it was. Pressing the other one goes to the other move.
+- **The game is frozen while you explore.** The computer doesn't move, and you play both sides. If it hadn't replied yet, it does so when you leave.
+- **The board looks different,** such as a colored border, because playing a move now opens a branch.
+- **No delay before the computer's move.** It would be stressful, and the buttons make it unnecessary.
+
+**Moving around**
+
+- **Back and forward always go one ply.** In the game, Take back and Redo go one or two, depending on "Choose opponent move". That switch makes no difference while exploring, and isn't changed by it.
+- **The game card,** at the top, has the moves that were really played. Click any of them to ask about it.
+- **A line card** has the moves Stockfish expects. A "Why?" button opens the one for its move, showing the position just after that move.
+- **Playing the next move of the card you're on** is the same as pressing forward. Any other move, or a pass, opens a new line card.
+
+**The cards**
+
+- **They replace the side panel's contents** while you explore. The suggested "what ifs" go there too, not under the board.
+- **Branches aren't indented.** Each is labelled with where it started, such as "instead of 3... d6".
+- **Clicking a card's title folds it.** ✕ removes it with its branches, and if the board was showing one of them, it goes back to where that card started. The results stay saved.
+- **Your cards are kept** if you leave and come back, until you play on.
+- **Captured pieces:** only those taken since the line began, once per card, updated as you step.
+- **Keep the blue arrow** for the line's next move, and the switch that hides it. Drop typing in moves.
+
+**Left out for now**
+
+- **Searching ahead.** Searches are never interrupted, so one for a move you don't ask about would hold up the one you do.
+- **Win/draw/loss chances.** They assume engine-level play, so they could mislead at Gabi's level.
+- **Saying that a move only looks bad at greater depth.** That needs the results from every depth, and only the last is saved.
 
 ## Steps
 
