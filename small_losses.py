@@ -26,7 +26,7 @@ import numpy as np
 from tqdm import tqdm
 
 from position_index import HERE, Popularity, Scores
-from saved_scores import best_score, get_delta
+from scores import best_score, get_delta
 
 DEEP = 30
 START = 2  # plies to skip, so that lines don't all start from the same position

@@ -20,10 +20,8 @@ PARTS = 2**PART_BITS
 
 # One row per move listed in a saved analysis. A position's analyses are
 # numbered from 0. Scores are centipawns from White's point of view, and
-# forced mates are stored as described in encode_mate().
+# forced mates are stored as described in encode_mate() in scores.py.
 ROW = np.dtype([("move", "<u2"), ("score", "<i2"), ("depth", "u1"), ("analysis", "u1")])
-MATE = 32000
-MAX_CP = 20000
 
 
 def position_key(epd):
@@ -38,11 +36,6 @@ def pack_move(move):
 
 def unpack_move(number):
     return chess.Move(number & 63, number >> 6 & 63, (number >> 12 & 7) or None)
-
-
-def encode_mate(moves):
-    """Mate in 3 for White is 31997, and for Black -31997."""
-    return MATE - moves if moves > 0 else -MATE - moves
 
 
 class Scores:

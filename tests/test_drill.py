@@ -21,6 +21,7 @@ from pathlib import Path
 
 import chess
 import pytest
+from chess.engine import Cp, Mate, PovScore
 from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
@@ -32,7 +33,8 @@ from move_tools import read_moves
 from move_words import name_move
 from opponent import Explorer, Opponent
 from position_index import HERE
-from saved_scores import LiveCache, score_text
+from saved_scores import LiveCache
+from scores import score_text, white_score
 from stockfish import Check, Listing, Search, Stockfish
 
 WAIT_MS = 2000  # upper limit; waits end as soon as the page is ready
@@ -397,6 +399,12 @@ def test_older_cache_entries_have_no_lines(world):
 
 def test_mates():
     assert [score_text(s) for s in (31997, -31998, 25, None)] == ["#3", "#-2", "+0.3", None]
+
+
+@pytest.mark.parametrize("score, ours", [
+    (Cp(30), -30), (Mate(3), -31997), (Mate(-2), 31998), (Mate(0), 32000)])
+def test_stockfish_scores_become_whites_view(score, ours):
+    assert white_score(PovScore(score, chess.BLACK)) == ours
 
 
 # ---- The opponent ----

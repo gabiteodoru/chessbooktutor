@@ -245,6 +245,7 @@ Code:
 
 - `drill.py`: the server. `static/` is the page: `drill.js` runs it, and `board.js` has the board, its arrows and requests to the server.
 - `saved_scores.py`: the live cache, and which saved score to go by
+- `scores.py`: rounding scores, comparing them, and turning them into text
 - `judging.py`: verdicts, and what Stockfish should search
 - `stockfish.py`: background searches, most urgent first
 - `opponent.py`: the opponent's moves and the opening explorer
@@ -333,7 +334,7 @@ uv run build_scores.py    # about 12 minutes; --share 0.01 for a quick sample
 ```
 
 - Turns the scores file into `data/scores/` (11 GB), where any position can be looked up in milliseconds. It keeps every analysis and every listed move, but not the continuations.
-- To look up a position: `Scores().analyses(board)` in `position_index.py`. It returns a list of `(depth, {move: score})`, in centipawns from White's point of view. Forced mates are stored as numbers near 32,000 (see `encode_mate()`).
+- To look up a position: `Scores().analyses(board)` in `position_index.py`. It returns a list of `(depth, {move: score})`, in centipawns from White's point of view. Forced mates are stored as numbers near 32,000 (see `encode_mate()` in `scores.py`).
 - Positions are stored as 64-bit hashes, so two could in theory share one. Entries with an illegal move are ignored, which catches most such cases.
 - Checked against the original file: about 165,000 positions, all identical.
 - The drill app uses it, but `build_book.py` doesn't yet.

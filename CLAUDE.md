@@ -15,7 +15,7 @@ To get:
 - **The best moves:** `SavedScores.top_moves(board)`, or `Judge.list_top(board)` to search if needed.
 - **A new kind of search:** subclass `Search` in `stockfish.py`, and have `Judge` submit it. `Check` compares a move with the best, and `Listing` lists the best moves.
 - **Saved Stockfish results:** `LiveCache.add_analysis()` and `.analyses()` in `saved_scores.py`. Each `Analysis` has `lines`, the moves Stockfish expects after each move it scored. Lichess's analyses and older ones of ours have none.
-- **Conversions:** `white_score(score)` in `stockfish.py` turns a Stockfish score into ours. `rounded_delta(board, best, score)` and `score_text(score)` are in `saved_scores.py`.
+- **Conversions:** all in `scores.py`. `white_score(score)` turns a Stockfish score into ours, `rounded_delta(board, best, score)` compares two scores, and `score_text(score)` is for showing one.
 - **A move in words:** `describe_move(board, move)` in `move_words.py`. `name_move()` there gives names such as `2... Nc6`.
 - **A board from a list of moves:** `read_moves(moves)` in `move_tools.py`, where `0000` is a pass. Piece values and `piece_lead(board)` are there too.
 - **A server route:** `create_app()` in `drill.py`. The page calls it with `request()` in `static/board.js`.
@@ -26,7 +26,7 @@ To get:
 Rules:
 
 - Scores are centipawns from White's view. Deltas are centipawns for the player who moved, and never negative. Both become pawns only when sent to the page.
-- Mates are stored as scores near 32,000 (`MATE`, `MAX_CP` and `encode_mate()` in `position_index.py`). `lichess_api.py` has a different `MATE`, for the old book only.
+- Mates are stored as scores near 32,000 (`MATE`, `MAX_CP` and `encode_mate()` in `scores.py`). `lichess_api.py` has a different `MATE`, for the old book only.
 - Positions are identified by `board.epd()`, and moves are sent and saved in computer notation (`e2e4`).
 - Some functions, such as `line_score()`, `shown_delta()` and `their_delta()`, look at the moves before the position. Give them a board that has its moves, not one made from a FEN.
 - Searches that take time are polled: the page asks again until the answer says it's done.

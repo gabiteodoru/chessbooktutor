@@ -9,20 +9,11 @@ import threading
 import chess
 import chess.engine
 
-from position_index import encode_mate
+from scores import white_score
 
 # Stockfish clears its memory when told it's a new game. Always naming the same one
 # keeps it, which helps because most positions follow from the one before.
 GAME = object()
-
-
-def white_score(score):
-    """A Stockfish score as stored in the index: White's view, mates near 32,000."""
-    score = score.white()
-    if not score.is_mate():
-        return score.score()
-    # Mate in 0 means the side to move is already mated.
-    return encode_mate(score.mate()) if score.mate() else score.score(mate_score=32000)
 
 
 class Search:

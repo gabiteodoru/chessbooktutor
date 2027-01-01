@@ -59,7 +59,7 @@ from collections import namedtuple
 
 import chess
 
-from position_index import MAX_CP, MATE
+from scores import best_first, best_score, get_delta, round_score
 
 # `ranked` means the moves are meant to be the best ones in order, with none
 # skipped, though a good one is sometimes missing. `decides` has the moves that this
@@ -73,47 +73,6 @@ Analysis = namedtuple("Analysis", "depth scores ranked source decides lines",
 Evidence = namedtuple("Evidence", "delta depth source")
 
 LISTED = 8  # most moves "Show top moves" lists
-CAP = 1000  # beyond 10 pawns, being further ahead makes no difference
-
-
-def round_score(score):
-    """Round centipawns to a tenth of a pawn, halves away from zero. Mates stay exact."""
-    if abs(score) > MAX_CP:
-        return score
-    size = (abs(score) + 5) // 10 * 10
-    return size if score > 0 else -size
-
-
-def score_text(score):
-    if score is None:
-        return None
-    if abs(score) > MAX_CP:
-        return f"#{MATE - score}" if score > 0 else f"#-{MATE + score}"
-    return f"{round_score(score) / 100:+.1f}"
-
-
-def get_delta(board, best, score):
-    """How much worse `score` is than `best` for the side to move."""
-    best, score = (max(-CAP, min(CAP, s)) for s in (best, score))
-    return max(0, best - score if board.turn == chess.WHITE else score - best)
-
-
-def rounded_delta(board, best, score):
-    return get_delta(board, round_score(best), round_score(score))
-
-
-def best_score(board, scores):
-    return (max if board.turn == chess.WHITE else min)(scores.values())
-
-
-def get_deltas(board, scores):
-    """{move: delta} within one analysis."""
-    top = best_score(board, scores)
-    return {move: rounded_delta(board, top, score) for move, score in scores.items()}
-
-
-def best_first(deltas, most=None):
-    return dict(sorted(deltas.items(), key=lambda item: item[1])[:most])
 
 
 class LiveCache:

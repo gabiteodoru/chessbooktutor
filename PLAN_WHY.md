@@ -70,11 +70,11 @@ It's in `CLAUDE.md`. Each step below updates it.
 
 They're in `Analysis.lines` in `saved_scores.py`, and in a search's `progress` while it runs. A check gives two lines, one for the best move and one for yours. A top 8 gives eight, and scoring a position gives one.
 
-### 3. Refactor what the feature needs
+### 3. Refactor what the feature needs (done)
 
-- **`static/board.js` (done):** arrows, square highlights, lining the overlay up with the board, and server requests. Both pages use it.
-- **Shared move helpers (done):** `read_moves()` and the piece values are in `move_tools.py`.
-- **`scores.py`:** rounding, deltas, mates and score text, now spread over `saved_scores.py`, `position_index.py` and `stockfish.py`. Useful, but the feature doesn't depend on it.
+- **`static/board.js`:** arrows, square highlights, lining the overlay up with the board, and server requests. Both pages use it.
+- **`move_tools.py`:** `read_moves()`, which allows passes, and the piece values.
+- **`scores.py`:** rounding, deltas, mates and score text.
 - **Don't copy the search queue from `explain.py`.** It only exists because `stockfish.py` used to drop the lines. Now a branch is just a `Check`: it gives the delta, your move's line and the best move's line.
 
 ### 4. Look up saved lines

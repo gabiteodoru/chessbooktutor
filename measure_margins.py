@@ -25,7 +25,7 @@ import numpy as np
 from tqdm import tqdm
 
 from position_index import HERE, Popularity, Scores
-from saved_scores import best_score, get_delta
+from scores import best_score, get_delta
 from stockfish import Check, Stockfish
 
 DEEP = 30

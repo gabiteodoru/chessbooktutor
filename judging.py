@@ -10,8 +10,8 @@ stockfish.py runs them.
 import threading
 import time
 
-from saved_scores import (LISTED, SavedScores, best_first, best_score, get_deltas, round_score,
-                          rounded_delta, score_text)
+from saved_scores import LISTED, SavedScores
+from scores import best_first, best_score, get_deltas, round_score, rounded_delta, score_text
 from stockfish import Check, Listing
 
 # How urgent each kind of search is, most urgent first. None interrupts another.

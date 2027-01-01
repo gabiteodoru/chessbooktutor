@@ -20,7 +20,8 @@ from judging import Judge
 from move_tools import piece_lead, read_moves
 from opponent import Explorer, Opponent
 from position_index import HERE, Popularity, Scores
-from saved_scores import LiveCache, score_text
+from saved_scores import LiveCache
+from scores import score_text
 from stockfish import Stockfish
 
 MAX_N = 13

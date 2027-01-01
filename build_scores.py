@@ -34,8 +34,8 @@ import numpy as np
 import orjson
 
 from lichess_files import LINE_SEPARATOR, find_chunks, map_records, progress_bar
-from position_index import (HERE, MAX_CP, PART_BITS, PARTS, ROW, SCORES, encode_mate,
-                            pack_move, position_key)
+from position_index import HERE, PART_BITS, PARTS, ROW, SCORES, pack_move, position_key
+from scores import MAX_CP, encode_mate
 
 FILE = HERE / "data/lichess/lichess_db_eval.jsonl.zst"
 EDGES = np.array([i << (64 - PART_BITS) for i in range(1, PARTS)], np.uint64)

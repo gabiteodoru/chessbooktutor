@@ -26,9 +26,8 @@ from flask import Flask, jsonify, request
 
 from move_tools import VALUES, piece_lead, read_moves
 from move_words import describe_move, name_move
-from position_index import HERE, MATE, MAX_CP, Popularity
-from saved_scores import rounded_delta, score_text
-from stockfish import white_score
+from position_index import HERE, Popularity
+from scores import MATE, MAX_CP, rounded_delta, score_text, white_score
 
 PORT = 5001
 SHOWN = 8  # half-moves of a line to show, since its end is the least reliable part
