@@ -808,6 +808,37 @@ def test_arrow_colors(ui):
                           "hsl(0 100% 42%)", "#6b7280"]
 
 
+def test_drawing_on_the_board_from_either_side(ui):
+    """The parts of board.js that don't depend on the game."""
+    def draw(side):
+        return ui.page.evaluate("""side => {
+            board.orientation(side);
+            clearOverlay();
+            drawArrow("e2", "e4", { label: "a", color: "red" });
+            drawArrow("d2", "e4", { label: "b" }); // would cover the first label
+            drawArrow("g1", "f3", { name: "plain" });
+            tint("a1", "last");
+            const all = (selector) => [...$id("overlay").querySelectorAll(selector)];
+            const at = (element, ...names) => names.map((name) => Number(element.getAttribute(name)));
+            return {
+                starts: all("line").map((line) => at(line, "x1", "y1")),
+                corner: at(all(".last")[0], "x", "y"),
+                order: all("g").map((group) => group.getAttribute("class")),
+                labels: all("text").map((text) => at(text, "x", "y")),
+            };
+        }""", side)
+
+    white, black = draw("white"), draw("black")
+    assert white["starts"] == [[4.5, 6.5], [3.5, 6.5], [6.5, 7.5]]
+    assert black["starts"] == [[3.5, 1.5], [4.5, 1.5], [1.5, 0.5]]
+    assert (white["corner"], black["corner"]) == ([0, 7], [7, 0])
+    for drawn in (white, black):
+        # Labels stay on top of every arrow, and don't cover each other.
+        assert drawn["order"] == ["arrow", "arrow", "plain", "label", "label"]
+        (x1, y1), (x2, y2) = drawn["labels"]
+        assert abs(x1 - x2) >= 0.74 or abs(y1 - y2) >= 0.38
+
+
 def test_opponent_deltas_as_white(world):
     world.popularity.add("", {"e2e4": 100, "f2f3": 60, "h2h4": 50, "a2a4": 40})
     # Neither is in the list of White's moves. h4 is good by its own score.

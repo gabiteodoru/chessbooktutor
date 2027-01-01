@@ -243,7 +243,7 @@ Drag pieces to play, and the opponent replies. It needs both indexes in `data/` 
 
 Code:
 
-- `drill.py`: the server. `static/` is the page.
+- `drill.py`: the server. `static/` is the page: `drill.js` runs it, and `board.js` has the board, its arrows and requests to the server.
 - `saved_scores.py`: the live cache, and which saved score to go by
 - `judging.py`: verdicts, and what Stockfish should search
 - `stockfish.py`: background searches, most urgent first

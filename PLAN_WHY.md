@@ -72,7 +72,7 @@ They're in `Analysis.lines` in `saved_scores.py`, and in a search's `progress` w
 
 ### 3. Refactor what the feature needs
 
-- **`static/board.js`:** arrows, square highlights, lining the overlay up with the board, and server requests. `explain.html` has copies, because the versions in `drill.js` depend on its global variables (`myColor()`, for example).
+- **`static/board.js` (done):** arrows, square highlights, lining the overlay up with the board, and server requests. Both pages use it.
 - **Shared move helpers:** `read_moves()` and the piece values are in `drill.py` too, as well as in `explain.py` and `move_words.py`.
 - **`scores.py`:** rounding, deltas, mates and score text, now spread over `saved_scores.py`, `position_index.py` and `stockfish.py`. Useful, but the feature doesn't depend on it.
 - **Don't copy the search queue from `explain.py`.** It only exists because `stockfish.py` used to drop the lines. Now a branch is just a `Check`: it gives the delta, your move's line and the best move's line.

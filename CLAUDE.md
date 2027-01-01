@@ -17,7 +17,8 @@ To get:
 - **Saved Stockfish results:** `LiveCache.add_analysis()` and `.analyses()` in `saved_scores.py`. Each `Analysis` has `lines`, the moves Stockfish expects after each move it scored. Lichess's analyses and older ones of ours have none.
 - **Conversions:** `white_score(score)` in `stockfish.py` turns a Stockfish score into ours. `rounded_delta(board, best, score)` and `score_text(score)` are in `saved_scores.py`.
 - **A move in words:** `describe_move(board, move)` in `move_words.py`.
-- **A server route:** `create_app()` in `drill.py`. The page calls it with `request()` in `static/drill.js`.
+- **A server route:** `create_app()` in `drill.py`. The page calls it with `request()` in `static/board.js`.
+- **Drawing on the board:** `drawArrow()`, `tint()` and `clearOverlay()` in `static/board.js`, which `explain.html` uses too. It knows nothing about the game.
 - **The page:** in `static/drill.js`, `refresh()` loads a position and gets the computer's reply, `play()` makes a move, and `draw()` redraws the panel and arrows.
 - **Fakes for tests:** `World` in `tests/test_drill.py` is the whole app with fake scores, games and Stockfish.
 

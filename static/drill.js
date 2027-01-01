@@ -23,11 +23,9 @@ let checkTimer = null;
 let replyDelay = 0;
 let n = 4;
 let maxN = 13;
-let board;
 
 const POLL_MS = 150;
 
-const $id = (id) => document.getElementById(id);
 const colorInput = (color) => document.querySelector(`input[name=color][value=${color}]`);
 const myColor = () => (colorInput("white").checked ? "white" : "black");
 const isRandom = () => !$id("choose").checked;
@@ -36,22 +34,6 @@ const computerMovesAt = (at) => isRandom() && !isMine(at) && at !== overAt;
 // From your move until the computer has replied, or turned out not to.
 const waitingForComputer = () => computerMovesAt(ply) && !replyFailed;
 const myMovesPlayed = () => moves.slice(0, ply).filter((_, i) => isMine(i)).length;
-
-async function request(path, body) {
-  const response = await fetch(path, body && {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const answer = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(answer.error ?? `HTTP ${response.status}`);
-  return answer;
-}
-
-function describeError(error) {
-  // fetch() throws a TypeError when it can't connect.
-  return error instanceof TypeError ? "Can't reach drill.py. Is it still running?" : error.message;
-}
 
 // Add to the training history, one at a time so that they stay in order.
 let logged = Promise.resolve();
@@ -425,20 +407,6 @@ function formatShare(share) {
   return share > 0 && share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
 }
 
-function svg(name, attributes, parent) {
-  const element = document.createElementNS("http://www.w3.org/2000/svg", name);
-  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
-  parent.append(element);
-  return element;
-}
-
-// Centre of a square in overlay units, where each square is 1 x 1.
-function centre(square) {
-  const file = square.charCodeAt(0) - 97;
-  const rank = Number(square[1]) - 1;
-  return myColor() === "white" ? [file + 0.5, 7.5 - rank] : [7.5 - file, rank + 0.5];
-}
-
 // Deltas are for the player to move, whichever color that is. They're shown as
 // the difference from the best move, so the best is 0 and the rest are negative.
 function deltaLabel(delta) {
@@ -458,34 +426,6 @@ function deltaColor(delta) {
   return `hsl(${20 * (1 - badness)} 100% ${46 - 4 * badness}%)`;
 }
 
-let labels = []; // centres of the labels drawn so far
-
-function drawArrow({ uci, delta }) {
-  const style = `--arrow: ${deltaColor(delta)}`;
-  const [x1, y1] = centre(uci.slice(0, 2));
-  const [x2, y2] = centre(uci.slice(2, 4));
-  const length = Math.hypot(x2 - x1, y2 - y1);
-  const [dx, dy] = [(x2 - x1) / length, (y2 - y1) / length];
-  const group = svg("g", { class: "arrow", style }, $id("overlay"));
-  $id("overlay").insertBefore(group, $id("overlay").querySelector(".label")); // keep labels on top
-  const [bx, by] = [x2 - dx * 0.35, y2 - dy * 0.35]; // base of the arrowhead
-  svg("line", { x1, y1, x2: bx, y2: by }, group);
-  const points = [[x2, y2], [bx - dy * 0.2, by + dx * 0.2], [bx + dy * 0.2, by - dx * 0.2]];
-  svg("polygon", { points: points.map((p) => p.join(",")).join(" ") }, group);
-  // Just behind the tip, or further back if another label is in the way.
-  let back = 0.45;
-  let [cx, cy] = [x2 - dx * back, y2 - dy * back];
-  while (back < length && labels.some(([x, y]) => Math.abs(x - cx) < 0.74 && Math.abs(y - cy) < 0.38)) {
-    back += 0.05;
-    [cx, cy] = [x2 - dx * back, y2 - dy * back];
-  }
-  labels.push([cx, cy]);
-  const badge = svg("g", { class: "label", style }, $id("overlay"));
-  svg("rect", { x: cx - 0.36, y: cy - 0.18, width: 0.72, height: 0.36, rx: 0.18 }, badge);
-  svg("text", { x: cx, y: cy }, badge).textContent = deltaLabel(delta);
-  badge.addEventListener("click", () => play(uci));
-}
-
 let drawnOverlay = "";
 
 function drawOverlay() {
@@ -493,32 +433,16 @@ function drawOverlay() {
   const last = ply > 0 ? moves[ply - 1] : "";
   // Only redraw when something changed, so that a click isn't lost.
   const check = position?.check;
-  const key = JSON.stringify([last, check, myColor(), arrows]);
+  const key = JSON.stringify([last, check, board.orientation(), arrows]);
   if (key === drawnOverlay) return;
   drawnOverlay = key;
-  $id("overlay").replaceChildren();
-  labels = [];
+  clearOverlay();
   if (last) [last.slice(0, 2), last.slice(2, 4)].forEach((square) => tint(square, "last"));
   if (check) tint(check, "check");
-  arrows.forEach(drawArrow);
-}
-
-function tint(square, name) {
-  const [x, y] = centre(square);
-  svg("rect", { class: name, x: x - 0.5, y: y - 0.5, width: 1, height: 1 }, $id("overlay"));
-}
-
-// Line the overlay up with the squares, inside chessboard.js's border.
-function placeOverlay() {
-  const wrap = $id("board-wrap").getBoundingClientRect();
-  const element = document.querySelector("#board .board-b72b1");
-  const box = element.getBoundingClientRect();
-  Object.assign($id("overlay").style, {
-    left: `${box.left - wrap.left + element.clientLeft}px`,
-    top: `${box.top - wrap.top + element.clientTop}px`,
-    width: `${element.clientWidth}px`,
-    height: `${element.clientHeight}px`,
-  });
+  for (const { uci, delta } of arrows) {
+    drawArrow(uci.slice(0, 2), uci.slice(2, 4),
+      { color: deltaColor(delta), label: deltaLabel(delta), onClick: () => play(uci) });
+  }
 }
 
 // ---- Stats and N ----
@@ -588,11 +512,6 @@ async function loadStats() {
 
 // These work the same for your moves and for the opponent's when you choose them.
 
-function findMove(list, from, to) {
-  // Pawns always promote to a queen.
-  return list?.find((m) => m === from + to || m === `${from}${to}q`);
-}
-
 // Any piece of the side to move can be dragged, even if it has no legal moves, so
 // that trying one can explain why.
 function onDragStart(from, piece) {
@@ -632,16 +551,12 @@ async function start() {
   maxN = settings.max_n;
   replyDelay = settings.reply_delay_ms;
 
-  board = Chessboard("board", {
-    draggable: true,
-    position: "start",
-    pieceTheme: "/static/pieces/{piece}.png",
+  createBoard({
     onDragStart,
     onDrop,
     // Castling, en passant and promotion change more than the dragged piece.
     onSnapEnd: () => position && board.position(position.fen),
   });
-  placeOverlay();
 
   $id("prev").onclick = () => step(-1);
   $id("next").onclick = () => step(1);
