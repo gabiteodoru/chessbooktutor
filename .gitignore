@@ -3,3 +3,4 @@ __pycache__/
 data/
 settings.json
 history.jsonl
+tests/failures/

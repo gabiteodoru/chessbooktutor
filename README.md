@@ -266,7 +266,7 @@ uv run --with playwright playwright install chromium-headless-shell    # first t
 uv run tests/run_tests.py
 ```
 
-To run one file, add e.g. `-k test_stats`. The fakes are in `tests/fakes.py`.
+To run one file, add e.g. `-k test_stats`. The fakes are in `tests/fakes.py`. When a browser test fails, what the page was showing, its requests and a screenshot are saved in `tests/failures/`.
 
 To see the app with real scores and Stockfish, `uv run tests/play_real_line.py` plays a line in it, with a temporary history. `uv run time_depths.py` times how long Stockfish takes to reach each depth.
 

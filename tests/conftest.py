@@ -1,8 +1,14 @@
-"""Fixtures for the tests: the app with fakes, and the page in a browser."""
+"""Fixtures for the tests: the app with fakes, and the page in a browser.
 
+When a browser test fails, what the page was showing is saved in tests/failures/.
+"""
+
+import json
 import random
+import re
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -11,6 +17,27 @@ from werkzeug.serving import make_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # for the app's modules
 from fakes import WAIT_MS, World
+
+FAILURES = Path(__file__).resolve().parent / "failures"
+REPORT = pytest.StashKey()  # how a test went, for its fixtures
+SAVED = pytest.StashKey()  # the files saved in this run
+
+
+def pytest_configure(config):
+    config.stash[SAVED] = []
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    if report.when == "call":
+        item.stash[REPORT] = report
+    return report
+
+
+def pytest_terminal_summary(terminalreporter, config):
+    for path in config.stash[SAVED]:
+        terminalreporter.write_line(f"Page when the test failed: {path} (and .png)")
 
 
 @pytest.fixture
@@ -67,8 +94,53 @@ class Page:
         return self.page.evaluate("moves.slice(0, ply)")
 
 
+class RequestLog:
+    """When the page's requests to the server started and ended."""
+
+    def __init__(self, page):
+        self.start, self.lines = time.monotonic(), []
+        page.on("request", lambda request: self.add("sent", request))
+        page.on("requestfinished", lambda request: self.add("answered", request))
+        page.on("requestfailed", lambda request: self.add("failed", request))
+
+    def add(self, what, request):
+        if "/api/" in request.url:
+            path = request.url[request.url.index("/api/"):]
+            data = f" {request.post_data}" if what == "sent" and request.post_data else ""
+            self.lines.append(f"{self.seconds()} {what} {path}{data}")
+
+    def seconds(self):
+        return f"{time.monotonic() - self.start:7.3f}s"
+
+
+def save_failure(node, page, log, errors):
+    """Save what tells a missed drag (the move isn't in `moves`) from a slow reply
+    (it is, but `position` is null)."""
+    FAILURES.mkdir(exist_ok=True)
+    name = re.sub(r"\W+", "_", node.name)[:80]
+    path = FAILURES / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}.txt"
+    saved_at = log.seconds()
+    try:
+        state = page.evaluate("""() => ({moves, ply, position, scoring,
+            text: document.body.innerText})""")
+        text = state.pop("text")
+        page.screenshot(path=path.with_suffix(".png"))
+    except Exception as error:  # the test's own failure matters more
+        state, text = {"could not read the page": str(error)}, ""
+    report = node.stash.get(REPORT, None)
+    parts = {
+        "Page state": "\n".join(f"{k}: {json.dumps(v)}" for k, v in state.items()),
+        "Errors on the page": "\n".join(errors) or "none",
+        f"Requests (this was saved at {saved_at.strip()})": "\n".join(log.lines),
+        "Text on the page": text,
+        "Failure": report.longreprtext if report else "while setting up the test"}
+    path.write_text(node.nodeid + "\n" + "".join(
+        f"\n## {title}\n\n{body}\n" for title, body in parts.items()))
+    node.config.stash[SAVED].append(path)
+
+
 @pytest.fixture
-def ui(browser, world):
+def ui(browser, world, request):
     server = make_server("127.0.0.1", 0, world.app, threaded=True)
     # Check often whether to stop, so that shutdown() is quick.
     threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
@@ -76,12 +148,18 @@ def ui(browser, world):
     page.set_default_timeout(WAIT_MS)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.goto(f"http://127.0.0.1:{server.server_port}")
-    ui = Page(page)
-    ui.settle(0)
-    yield ui
-    page.close()
-    server.shutdown()
+    log = RequestLog(page)
+    try:
+        page.goto(f"http://127.0.0.1:{server.server_port}")
+        ui = Page(page)
+        ui.settle(0)
+        yield ui
+    finally:
+        report = request.node.stash.get(REPORT, None)
+        if errors or not (report and report.passed):
+            save_failure(request.node, page, log, errors)
+        page.close()
+        server.shutdown()
     assert errors == []
 
 
