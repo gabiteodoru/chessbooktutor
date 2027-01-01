@@ -2,6 +2,34 @@
 
 See `README.md` for goals, Lichess API behavior, and how to interpret scores.
 
+## Code map (drill app)
+
+Update this when you add or move something listed here. Details are in the comment at the top of each file. The README lists what each file is for, under "The drill app".
+
+To get:
+
+- **How often moves are played:** `Popularity().moves(board, bands)` in `position_index.py` gives `{move: times played}`. `Opponent.popular(board)` in `opponent.py` also asks Lichess's explorer when there are few games.
+- **A move's delta, from saved scores only:** `SavedScores.settled_delta(board, move)` in `saved_scores.py`, or `shown_delta()` to accept rougher evidence. The app's `SavedScores` is `judge.saved`.
+- **A move's delta, with a search if needed:** `Judge.verdict(board, move)` in `judging.py` for your moves, which also **records it in the history**. `Judge.their_delta()` is for the opponent's, and doesn't.
+- **A position's score:** `SavedScores.position_score(board)`, or `Judge.line_score(board)` to search if needed.
+- **The best moves:** `SavedScores.top_moves(board)`, or `Judge.list_top(board)` to search if needed.
+- **A new kind of search:** subclass `Search` in `stockfish.py`, and have `Judge` submit it. `Check` compares a move with the best, and `Listing` lists the best moves.
+- **Saved Stockfish results:** `LiveCache.add_analysis()` and `.analyses()` in `saved_scores.py`.
+- **Conversions:** `white_score(score)` in `stockfish.py` turns a Stockfish score into ours. `rounded_delta(board, best, score)` and `score_text(score)` are in `saved_scores.py`.
+- **A move in words:** `describe_move(board, move)` in `move_words.py`.
+- **A server route:** `create_app()` in `drill.py`. The page calls it with `request()` in `static/drill.js`.
+- **The page:** in `static/drill.js`, `refresh()` loads a position and gets the computer's reply, `play()` makes a move, and `draw()` redraws the panel and arrows.
+- **Fakes for tests:** `World` in `tests/test_drill.py` is the whole app with fake scores, games and Stockfish.
+
+Rules:
+
+- Scores are centipawns from White's view. Deltas are centipawns for the player who moved, and never negative. Both become pawns only when sent to the page.
+- Mates are stored as scores near 32,000 (`MATE`, `MAX_CP` and `encode_mate()` in `position_index.py`). `lichess_api.py` has a different `MATE`, for the old book only.
+- Positions are identified by `board.epd()`, and moves are sent and saved in computer notation (`e2e4`).
+- Some functions, such as `line_score()`, `shown_delta()` and `their_delta()`, look at the moves before the position. Give them a board that has its moves, not one made from a FEN.
+- Searches that take time are polled: the page asks again until the answer says it's done.
+- Moves, "Show top moves" clicks and verdicts in `history.jsonl` count in the stats, so add only what should.
+
 ## Running Python
 
 - Always use `uv`. Plain `python3` doesn't have `chess` or the other dependencies installed.

@@ -6,7 +6,7 @@ What's left of the work started in December 2026. Delete this file, and the link
 
 Order for both plans:
 
-1. **The code map** (`PLAN_WHY.md`, step 1). It describes only what exists. Each later step updates it.
+1. **The code map** (`PLAN_WHY.md`, step 1). Done: it's in `CLAUDE.md`. It describes only what exists, and each later step updates it.
 2. **Saving the lines** (`PLAN_WHY.md`, step 2), so that we start collecting them.
 3. **The shared board code** (`PLAN_WHY.md`, step 3), before either feature adds to `drill.js`.
 4. **"Ask Stockfish" buttons** (item 1 here). Decide their layout together with that of "Why?", since they share the space. "Why?" may make the button beside the opponent's move unnecessary.

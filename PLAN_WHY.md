@@ -62,14 +62,9 @@ Settled with Gabi on 1 January 2027. What's most useful is still being explored,
 
 ## Steps
 
-### 1. Write a map of the code
+### 1. Write a map of the code (done)
 
-About 20 lines in `CLAUDE.md`: "to get X, call Y in file Z", plus rules such as "scores are centipawns from White's view". Details stay in the comment at the top of each file. Without a map, building `explain.py` meant reading most of the app to find these few things:
-
-- `Popularity().moves(board, bands)` in `position_index.py`: `{move: times played}`
-- `white_score(score)` in `stockfish.py`: a Stockfish score in our format
-- `rounded_delta(board, best, score)` and `score_text(score)` in `saved_scores.py`
-- `MATE` and `MAX_CP` in `position_index.py`: how mates are stored
+It's in `CLAUDE.md`. Each step below updates it.
 
 ### 2. Save the lines
 
