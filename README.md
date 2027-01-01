@@ -264,6 +264,8 @@ uv run --with playwright playwright install chromium-headless-shell    # first t
 uv run tests/test_drill.py
 ```
 
+To see the app with real scores and Stockfish, `uv run tests/play_real_line.py` plays a line in it, with a temporary history. `uv run time_depths.py` times how long Stockfish takes to reach each depth.
+
 Two traps when testing or timing:
 
 - Playwright's `wait_for_function` treats an async check as passed before it finishes. Wait for something synchronous, then use `evaluate()` for the async part.
@@ -486,6 +488,8 @@ These ideas are for the earlier approach. `build_book.py` ends at a fixed depth 
 Ready-made opening books (such as Polyglot `.bin` files) don't solve this. They mostly end where the games or analysis ran out.
 
 ## Possible next steps
+
+Work in progress on how the app uses Stockfish is in [PLAN.md](PLAN.md).
 
 To do first, one at a time and with the drill app closed, since both compete with it for the processor:
 
