@@ -274,9 +274,18 @@ class SavedScores:
 
         Like settled_delta(), but also uses shallow scores, conflicts and close
         calls, since Stockfish doesn't check these.
+
+        If nothing has the position before the move, it makes a rougher pair (step 2):
+        the score of the move that led there, often from Stockfish's check of it,
+        against the score after this move. `board` needs its moves for that.
         """
-        evidence = self.weigh(board, move, min_depth=0)
-        return evidence[0].delta if evidence else None
+        if evidence := self.weigh(board, move, min_depth=0):
+            return evidence[0].delta
+        before, _ = self.line_score(board)
+        child = board.copy(stack=False)
+        child.push(move)
+        after, _ = self.position_score(child)
+        return None if before is None or after is None else get_delta(board, before, after)
 
     def top_moves(self, board):
         """{move: delta} for the best moves in saved lists, good or not, best first.

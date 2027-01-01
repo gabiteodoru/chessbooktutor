@@ -146,12 +146,21 @@ def create_app(config, judge, opponent, history, typical, settings_file):
 
     @app.post("/api/last")
     def last():
-        """Describe the last move. Separate from the position, since the opening
+        """How popular the last move is. Separate from the position, since the opening
         explorer can take a while."""
         board = read_moves(request.get_json()["moves"])
         move = board.pop()
         popular = opponent.popular(board)
-        return jsonify(describe(board, move, popular.get(move, 0), sum(popular.values())))
+        total = sum(popular.values())
+        return jsonify({"share": popular.get(move, 0) / total if total else None})
+
+    @app.post("/api/last_delta")
+    def last_delta():
+        """How bad the opponent's last move is. Ask again until it's done."""
+        board = read_moves(request.get_json()["moves"])
+        move = board.pop()
+        delta, done = judge.their_delta(board, move)
+        return jsonify({"delta": None if delta is None else delta / 100, "done": done})
 
     @app.post("/api/options")
     def options():

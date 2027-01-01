@@ -100,8 +100,9 @@ async function refresh() {
     if (isMine(ply) && ply > 0) {
       const found = await request("/api/last", { moves: here });
       if (mine !== version) return;
-      theirs = found;
-      draw();
+      theirs = { ...found, delta: null, done: false };
+      await findTheirDelta();
+      if (mine !== version) return;
     }
     if (answer.over || isMine(ply)) return;
     if (isRandom()) {
@@ -223,6 +224,20 @@ async function findScore() {
   }
 }
 
+// Ask how good the opponent's last move was, and keep asking while Stockfish is
+// working.
+async function findTheirDelta() {
+  const mine = version;
+  while (mine === version) {
+    const answer = await request("/api/last_delta", { moves: moves.slice(0, ply) });
+    if (mine !== version) return;
+    Object.assign(theirs, answer);
+    draw();
+    if (answer.done) return;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+}
+
 // List the best moves here, and keep asking while Stockfish is working.
 async function showTop() {
   const mine = version;
@@ -327,10 +342,10 @@ function describeCheck(at) {
 // The opponent's last move, e.g. "1... c5: -0.1, played 16% of the time", with the
 // number colored like the arrows.
 function describeTheirs() {
-  const { delta, share } = theirs;
-  const number = text("span", delta === null ? "no score" : deltaLabel(delta));
+  const { delta, share, done } = theirs;
+  const number = text("span", delta !== null ? deltaLabel(delta) : done ? "no score" : "checking…");
   number.style.color = deltaColor(delta);
-  return [`${moveName(ply - 1)}: `, number,
+  return [`${moveName(ply - 1)}: `, number, delta !== null && !done ? " so far" : "",
     share === null ? ", too few games to tell how popular" : `, played ${formatShare(share)} of the time`];
 }
 

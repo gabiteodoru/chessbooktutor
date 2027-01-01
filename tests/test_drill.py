@@ -826,7 +826,49 @@ def test_opponents_last_move_is_described(choosing, world):
     choosing.play("c7c5")
     choosing.wait_text("#last-move", "1... c5: -0.1, played 25% of the time")
     choosing.play("a2a3", "a7a6")  # nothing is known about this one
-    choosing.wait_text("#last-move", "2... a6: no score, too few games")
+    choosing.wait_text("#last-move", "2... a6: checking…, too few games")
+    # The score after your move, from checking it, and the one after theirs are enough.
+    world.stockfish.started = [search for search, _ in world.stockfish.searches]
+    while world.stockfish.searches:
+        search, _ = world.stockfish.searches[-1]
+        if isinstance(search, Check):
+            world.stockfish.finish(depth=20, best=chess.Move.from_uci("g1f3"), best_score=30,
+                                   score=10, delta=20, bad=False)
+        else:
+            world.stockfish.finish(depth=20, scores=as_moves({"g1f3": 50}))
+        choosing.page.wait_for_timeout(300)
+    choosing.wait_text("#last-move", "2... a6: -0.4, too few games")
+    assert [e["move"] for e in world.events("verdict")] == ["e2e4", "a2a3"]  # only yours
+
+
+def test_opponents_move_is_checked_if_no_scores_can_be_combined(world):
+    board, move = after("a2a3"), chess.Move.from_uci("a7a6")
+    board.clear_stack()  # so the move before it isn't known
+    world.scores.add("a2a3 a7a6", 30, {"e2e4": 50})
+    assert world.judge.their_delta(board, move) == (None, False)
+    best = {"best": chess.Move.from_uci("e7e5"), "best_score": 0, "score": 50, "delta": 50}
+    world.stockfish.progress(depth=9, bad=False, **best)
+    assert world.judge.their_delta(board, move) == (50, False)
+    world.stockfish.finish(depth=20, bad=True, **best)
+    assert world.judge.their_delta(board, move) == (50, True)
+    assert not world.events("verdict") and not world.stockfish.searches
+
+
+def test_check_of_opponents_move_is_dropped_when_you_leave(world):
+    board, move = after("a2a3"), chess.Move.from_uci("a7a6")
+    world.scores.add("a2a3 a7a6", 30, {"e2e4": 50})
+    world.judge.look_at(after("a2a3", "a7a6"))
+    world.judge.their_delta(board, move)
+    assert len(world.stockfish.searches) == 1
+    world.judge.look_at(after("a2a3", "a7a6", "e2e4"))
+    assert not world.stockfish.searches
+
+
+def test_no_delta_for_the_opponents_move_if_stockfish_fails(world):
+    board, move = after("a2a3"), chess.Move.from_uci("a7a6")
+    world.judge.their_delta(board, move)
+    world.stockfish.finish(error="crashed")
+    assert world.judge.their_delta(board, move) == (None, True)
 
 
 def test_new_game_turns_green_at_n_and_settings_are_kept(ui, world):

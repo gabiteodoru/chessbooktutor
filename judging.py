@@ -18,7 +18,8 @@ from stockfish import Check, Listing
 WAITED_FOR = 0  # the opponent's move, and "Show top moves"
 CHECK = 1  # how good your move was
 SCORE = 2  # a position without a score
-DEEPER = 3  # settling a disagreement, which can take a while
+THEIRS = 3  # how good the opponent's move was
+DEEPER = 4  # settling a disagreement, which can take a while
 
 
 class Judge:
@@ -37,9 +38,13 @@ class Judge:
 
     def look_at(self, board):
         """Note which position is on the board now, and drop searches that were only
-        for showing an earlier one. Checks stay, since the stats need them."""
+        for showing an earlier one. Checks of your moves stay, since the stats need
+        them."""
         with self.lock:
             self.here = board.epd()
+            for key, check in list(self.checks.items()):
+                if check.shown_at not in (None, self.here) and self.stockfish.drop(check):
+                    del self.checks[key]
             for searches in (self.listings, self.scorings):
                 for position, search in list(searches.items()):
                     if (position != self.here and not search.deeper
@@ -83,12 +88,17 @@ class Judge:
                 check = self.start_check(board, move)  # step 5
             return self.describe_check(check)
 
-    def start_check(self, board, move, first=None):
-        """Have Stockfish check a move, more deeply if `first` has an earlier result."""
+    def start_check(self, board, move, first=None, shown_at=None):
+        """Have Stockfish check a move, more deeply if `first` has an earlier result.
+
+        For an opponent's move, `shown_at` is the position after it. Those checks are
+        only for showing, so they aren't put in the history.
+        """
         check = Check(board, move, rounded_delta, self.is_bad_early)
-        check.first, check.deeper = first, first is not None
+        check.first, check.deeper, check.shown_at = first, first is not None, shown_at
         self.checks[board.epd(), move.uci()] = check
-        self.stockfish.submit(check, self.finish, DEEPER if check.deeper else CHECK)
+        self.stockfish.submit(
+            check, self.finish, DEEPER if check.deeper else THEIRS if shown_at else CHECK)
         return check
 
     def find_disputed(self, board, scores):
@@ -118,14 +128,51 @@ class Judge:
             # either, so that counts too.
             if not check.deeper and self.find_disputed(check.board, scores):
                 self.live.add_analysis(check.board, progress["depth"], scores, ranked=False)
-                self.start_check(check.board, check.move, first=result)
+                if check.shown_at:  # not worth a deeper search
+                    del self.checks[key]
+                else:
+                    self.start_check(check.board, check.move, first=result)
                 return
             # A first search settles only your move: one look at the best move shouldn't
             # replace what deeper analyses say about it. A deeper search settles both.
             self.live.add_analysis(check.board, progress["depth"], scores, ranked=False,
                                    decides=scores if check.deeper else [check.move])
-            self.record(key, *result)
+            if not check.shown_at:
+                self.record(key, *result)
             del self.checks[key]
+
+    def their_delta(self, board, move):
+        """How far the opponent's move was behind the best, as (delta, done).
+
+        Ask again until it's done. Delta is None if it isn't known. Most need no search
+        of their own: it's enough to have the score of your move before it, which comes
+        from checking that, and of the position now, which is shown anyway.
+        """
+        delta = self.saved.shown_delta(board, move)
+        if delta is not None:
+            return delta, True
+        now = board.copy()
+        now.push(move)
+        if not now.is_game_over():
+            score, _, done, _ = self.line_score(now)  # starts a search if it's needed
+            if not done:
+                return None, False
+            if score is None:  # Stockfish failed
+                return None, True
+        if board.move_stack:
+            before = board.copy()
+            if self.is_checking(before, before.pop()):
+                return None, False
+        with self.lock:
+            # The searches above may have finished just now.
+            delta = self.saved.shown_delta(board, move)
+            if delta is not None:
+                return delta, True
+            check = (self.checks.get((board.epd(), move.uci()))
+                     or self.start_check(board, move, shown_at=now.epd()))
+            if check.error:
+                return None, True
+            return check.progress["delta"] if check.progress else None, False
 
     def describe(self, board, verdict):
         return {"state": "done", "level": self.level(verdict["loss"]),
