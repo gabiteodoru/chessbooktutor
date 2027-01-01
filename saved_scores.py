@@ -63,8 +63,11 @@ from position_index import MAX_CP, MATE
 
 # `ranked` means the moves are meant to be the best ones in order, with none
 # skipped, though a good one is sometimes missing. `decides` has the moves that this
-# search settled (step 1).
-Analysis = namedtuple("Analysis", "depth scores ranked source decides", defaults=[frozenset()])
+# search settled (step 1). `lines` has what Stockfish expects after each move, as
+# {move: [moves]}, starting with the move itself. It's empty for Lichess's analyses, and
+# for our own from before January 2027.
+Analysis = namedtuple("Analysis", "depth scores ranked source decides lines",
+                      defaults=[frozenset(), {}])
 
 # One reason to believe a delta (step 2).
 Evidence = namedtuple("Evidence", "delta depth source")
@@ -137,9 +140,11 @@ class LiveCache:
             decides = entry.get("decides") or []
             if decides is True:  # older entries settled every move they have
                 decides = entry["scores"]
+            lines = {chess.Move.from_uci(uci): [chess.Move.from_uci(m) for m in line.split()]
+                     for uci, line in entry.get("lines", {}).items()}
             self.found.setdefault(entry["position"], []).append(
                 Analysis(entry["depth"], scores, entry["ranked"], "Stockfish",
-                         frozenset(chess.Move.from_uci(uci) for uci in decides)))
+                         frozenset(chess.Move.from_uci(uci) for uci in decides), lines))
 
     def _save(self, entry):
         with self.lock:
@@ -151,10 +156,12 @@ class LiveCache:
     def analyses(self, board):
         return list(self.found.get(board.epd(), ()))
 
-    def add_analysis(self, board, depth, scores, ranked, decides=()):
+    def add_analysis(self, board, depth, scores, lines, ranked, decides=()):
         self._save({"kind": "scores", "source": "Stockfish", "position": board.epd(),
                     "depth": depth, "ranked": ranked, "decides": [m.uci() for m in decides],
-                    "scores": {move.uci(): score for move, score in scores.items()}})
+                    "scores": {move.uci(): score for move, score in scores.items()},
+                    "lines": {move.uci(): " ".join(m.uci() for m in line)
+                              for move, line in lines.items()}})
 
     def add_games(self, position, filters, moves):
         self._save({"kind": "games", "source": "explorer", "position": position,

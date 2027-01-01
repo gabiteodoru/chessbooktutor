@@ -92,7 +92,7 @@ class FakeStockfish:
 
     def finish(self, error=None, **progress):
         search, on_done = self.searches.pop()
-        search.progress, search.error = progress or None, error
+        search.progress, search.error = {"lines": {}, **progress} if progress else None, error
         on_done(search)
         search.done = True
 
@@ -345,6 +345,52 @@ def test_older_cache_entries_settle_every_move_they_have(world):
         "decides": True, "scores": {"e7e5": 0, "d7d6": 40}}) + "\n")
     world.build()
     assert verdict(world, "a2a3", "d7d6")["delta"] == 0.4
+
+
+def check_with_lines(world):
+    """Finish a check of 1. a3 a5 and return the lines it found."""
+    lines = {line[0]: line for line in (
+        [chess.Move.from_uci(uci) for uci in text.split()]
+        for text in ("e7e5 e2e4 g8f6", "a7a5 d2d4"))}
+    verdict(world, "a2a3", "a7a5")
+    world.stockfish.finish(depth=20, best=chess.Move.from_uci("e7e5"), best_score=0,
+                           score=20, delta=20, bad=False, lines=lines)
+    return lines
+
+
+def list_with_lines(world):
+    """Finish "Show top moves" after 1. a3 and return the lines it found."""
+    board = after("a2a3")
+    world.judge.list_top(board)
+    lines = {move: [move, chess.Move.from_uci("d2d4")]
+             for move in list(board.legal_moves)[:8]}
+    world.stockfish.finish(depth=20, scores={move: 10 * i for i, move in enumerate(lines)},
+                           lines=lines)
+    return lines
+
+
+def score_with_lines(world):
+    """Finish scoring the position after 1. a3 and return the line it found."""
+    world.judge.find_score(after("a2a3"))
+    move = chess.Move.from_uci("e7e5")
+    lines = {move: [move, chess.Move.from_uci("e2e4")]}
+    world.stockfish.finish(depth=20, scores={move: 0}, lines=lines)
+    return lines
+
+
+@pytest.mark.parametrize("search", [check_with_lines, list_with_lines, score_with_lines])
+def test_lines_are_saved(world, search):
+    lines = search(world)
+    world.build()  # as after a restart
+    assert [a.lines for a in world.live.analyses(after("a2a3"))] == [lines]
+
+
+def test_older_cache_entries_have_no_lines(world):
+    world.live.path.write_text(json.dumps({
+        "kind": "scores", "position": after("a2a3").epd(), "depth": 25, "ranked": True,
+        "decides": [], "scores": {"e7e5": 0}}) + "\n")
+    world.build()
+    assert [a.lines for a in world.live.analyses(after("a2a3"))] == [{}]
 
 
 def test_mates():
@@ -1085,6 +1131,17 @@ def test_real_stockfish(world):
         move, by = world.opponent.pick(board)
         assert by == "stockfish"
         assert 0 <= world.judge.saved.shown_delta(board, move) <= world.judge.good
+        # Every move with a score has its line.
+        searched = [after(*line.split()) for line, _ in lines] + [board]
+        for position in searched:
+            found = world.live.analyses(position)
+            assert found
+            for analysis in found:
+                assert analysis.lines.keys() == analysis.scores.keys()
+                for first, line in analysis.lines.items():
+                    assert line[0] == first
+                    position.variation_san(line)  # fails if a move is illegal
+        assert any(len(line) > 1 for a in found for line in a.lines.values())
     finally:
         engine.close()
 

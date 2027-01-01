@@ -254,7 +254,7 @@ Files it writes:
 
 - `history.jsonl`: everything you do, and every verdict. It can't be rebuilt and isn't in git, so back it up yourself. The format is described at the top of `history.py`.
 - `settings.json`: N, color and "Choose opponent move", as you last left them (git-ignored)
-- `data/live_cache.jsonl`: explorer answers and Stockfish results. Safe to delete.
+- `data/live_cache.jsonl`: explorer answers and Stockfish results. Since January 2027, those include the line Stockfish expects after every move it scored. Safe to delete, but getting it all back means searching again.
 
 Tests, which take about 25 seconds, use fakes for Lichess and the saved data, and don't change your files:
 

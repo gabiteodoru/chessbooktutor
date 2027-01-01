@@ -123,11 +123,12 @@ class Judge:
                     del self.checks[key]
                 return
             scores = {progress["best"]: progress["best_score"], check.move: progress["score"]}
-            result = progress["delta"], progress["depth"], "Stockfish"
+            depth, lines = progress["depth"], progress["lines"]
+            result = progress["delta"], depth, "Stockfish"
             # Step 6. If SF's best move is the disputed one, your delta can't be trusted
             # either, so that counts too.
             if not check.deeper and self.find_disputed(check.board, scores):
-                self.live.add_analysis(check.board, progress["depth"], scores, ranked=False)
+                self.live.add_analysis(check.board, depth, scores, lines, ranked=False)
                 if check.shown_at:  # not worth a deeper search
                     del self.checks[key]
                 else:
@@ -135,7 +136,7 @@ class Judge:
                 return
             # A first search settles only your move: one look at the best move shouldn't
             # replace what deeper analyses say about it. A deeper search settles both.
-            self.live.add_analysis(check.board, progress["depth"], scores, ranked=False,
+            self.live.add_analysis(check.board, depth, scores, lines, ranked=False,
                                    decides=scores if check.deeper else [check.move])
             if not check.shown_at:
                 self.record(key, *result)
@@ -235,7 +236,8 @@ class Judge:
             return
         with self.lock:
             self.live.add_analysis(search.board, search.progress["depth"],
-                                   search.progress["scores"], ranked=True)
+                                   search.progress["scores"], search.progress["lines"],
+                                   ranked=True)
             del self.scorings[search.board.epd()]
 
     # ---- Show top moves ----
@@ -303,16 +305,16 @@ class Judge:
             return
         with self.lock:
             board = listing.board
-            depth, scores = listing.progress["depth"], listing.progress["scores"]
+            depth, scores, lines = (listing.progress[k] for k in ("depth", "scores", "lines"))
             if listing.deeper:  # the end of step 6. Not ranked, as most moves are missing.
                 self.live.add_analysis(
-                    board, depth, scores, ranked=False, decides=listing.disputed)
+                    board, depth, scores, lines, ranked=False, decides=listing.disputed)
                 return
             # Step 6, for every listed move at once.
             disputed = self.find_disputed(board, scores)
             # SF agrees with one side of these conflicts, so they're settled.
             settled = [move for move in scores if move not in disputed
                        and self.saved.conflicts(self.saved.weigh(board, move))]
-            self.live.add_analysis(board, depth, scores, ranked=True, decides=settled)
+            self.live.add_analysis(board, depth, scores, lines, ranked=True, decides=settled)
             if disputed:
                 self.start_listing(board, first=scores, disputed=disputed)

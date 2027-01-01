@@ -66,21 +66,16 @@ Settled with Gabi on 1 January 2027. What's most useful is still being explored,
 
 It's in `CLAUDE.md`. Each step below updates it.
 
-### 2. Save the lines
+### 2. Save the lines (done)
 
-Worth doing early, since lines we don't save can only be recovered by searching again.
-
-- `Check.run()` and `Listing.run()` in `stockfish.py` get the line as `info["pv"]`, but keep only its first move. Keep all of it in `progress`, next to the scores.
-- A check gives two lines: one for the best move, one for yours. A top 8 gives eight.
-- A check's result comes from the last depth that both searches reached, so save the lines from that depth.
-- `LiveCache.add_analysis()` and `Analysis` in `saved_scores.py` need a field for them, such as `"lines": {move: [moves]}`. Entries already in `data/live_cache.jsonl` have none, and must still load.
+They're in `Analysis.lines` in `saved_scores.py`, and in a search's `progress` while it runs. A check gives two lines, one for the best move and one for yours. A top 8 gives eight, and scoring a position gives one.
 
 ### 3. Refactor what the feature needs
 
 - **`static/board.js`:** arrows, square highlights, lining the overlay up with the board, and server requests. `explain.html` has copies, because the versions in `drill.js` depend on its global variables (`myColor()`, for example).
 - **Shared move helpers:** `read_moves()` and the piece values are in `drill.py` too, as well as in `explain.py` and `move_words.py`.
 - **`scores.py`:** rounding, deltas, mates and score text, now spread over `saved_scores.py`, `position_index.py` and `stockfish.py`. Useful, but the feature doesn't depend on it.
-- **Don't copy the search queue from `explain.py`.** It only exists because `stockfish.py` drops the lines. After step 2, a branch is just a `Check`: it gives the delta, your move's line and the best move's line.
+- **Don't copy the search queue from `explain.py`.** It only exists because `stockfish.py` used to drop the lines. Now a branch is just a `Check`: it gives the delta, your move's line and the best move's line.
 
 ### 4. Look up saved lines
 

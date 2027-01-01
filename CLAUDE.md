@@ -14,7 +14,7 @@ To get:
 - **A position's score:** `SavedScores.position_score(board)`, or `Judge.line_score(board)` to search if needed.
 - **The best moves:** `SavedScores.top_moves(board)`, or `Judge.list_top(board)` to search if needed.
 - **A new kind of search:** subclass `Search` in `stockfish.py`, and have `Judge` submit it. `Check` compares a move with the best, and `Listing` lists the best moves.
-- **Saved Stockfish results:** `LiveCache.add_analysis()` and `.analyses()` in `saved_scores.py`.
+- **Saved Stockfish results:** `LiveCache.add_analysis()` and `.analyses()` in `saved_scores.py`. Each `Analysis` has `lines`, the moves Stockfish expects after each move it scored. Lichess's analyses and older ones of ours have none.
 - **Conversions:** `white_score(score)` in `stockfish.py` turns a Stockfish score into ours. `rounded_delta(board, best, score)` and `score_text(score)` are in `saved_scores.py`.
 - **A move in words:** `describe_move(board, move)` in `move_words.py`.
 - **A server route:** `create_app()` in `drill.py`. The page calls it with `request()` in `static/drill.js`.

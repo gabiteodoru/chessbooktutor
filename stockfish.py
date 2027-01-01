@@ -62,8 +62,9 @@ class Search:
 class Check(Search):
     """Compare a move with the best one, searching for both side by side.
 
-    `progress` is {depth, best, score, best_score, delta, bad}, where delta is in
-    centipawns and bad means it's safe to call the move bad already.
+    `progress` is {depth, best, score, best_score, delta, bad, lines}, where delta is
+    in centipawns, bad means it's safe to call the move bad already, and lines has the
+    best move and this one, as in Listing.
     """
 
     def __init__(self, board, move, get_delta, is_bad):
@@ -81,21 +82,24 @@ class Check(Search):
             nonlocal in_a_row, last_depth
             for depth in sorted(d for d in best.keys() & mine.keys() if d > last_depth):
                 last_depth = depth
-                top, top_score = best[depth]
-                score = top_score if top == self.move else mine[depth]
+                top_line, top_score = best[depth]
+                top = top_line[0]
+                # If this move is the best one, go by the search that found it.
+                line, score = best[depth] if top == self.move else mine[depth]
                 delta = self.get_delta(self.board, top_score, score)
                 in_a_row = in_a_row + 1 if self.is_bad(depth, delta) else 0
                 self.progress = {"depth": depth, "best": top, "score": score,
-                                 "best_score": top_score, "delta": delta, "bad": in_a_row >= 2}
+                                 "best_score": top_score, "delta": delta, "bad": in_a_row >= 2,
+                                 "lines": {top: top_line, self.move: line}}
 
         def on_best(info):
             with self.lock:
-                best[info["depth"]] = info["pv"][0], white_score(info["score"])
+                best[info["depth"]] = info["pv"], white_score(info["score"])
                 update()
 
         def on_mine(info):
             with self.lock:
-                mine[info["depth"]] = white_score(info["score"])
+                mine[info["depth"]] = info["pv"], white_score(info["score"])
                 update()
 
         def run_mine():
@@ -120,7 +124,8 @@ class Check(Search):
 
 class Listing(Search):
     """List the best moves, or the best of `only` some moves, which is faster.
-    `progress` is {depth, scores: {move: score}}."""
+    `progress` is {depth, scores: {move: score}, lines: {move: [moves]}}. A line is what
+    Stockfish expects with best play by both sides, starting with the move itself."""
 
     def __init__(self, board, lines, only=None):
         super().__init__(board)
@@ -131,10 +136,11 @@ class Listing(Search):
         found = {}
 
         def on_info(info):
-            scores = found.setdefault(info["depth"], {})
-            scores[info["pv"][0]] = white_score(info["score"])
+            scores, lines = found.setdefault(info["depth"], ({}, {}))
+            move = info["pv"][0]
+            scores[move], lines[move] = white_score(info["score"]), info["pv"]
             if len(scores) == self.lines:
-                self.progress = {"depth": info["depth"], "scores": scores}
+                self.progress = {"depth": info["depth"], "scores": scores, "lines": lines}
 
         self.follow(engines[0], limit, on_info, multipv=self.lines, root_moves=self.only)
 
