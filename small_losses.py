@@ -25,8 +25,8 @@ import chess
 import numpy as np
 from tqdm import tqdm
 
-from judging import best_score, get_loss
 from position_index import HERE, Popularity, Scores
+from saved_scores import best_score, get_loss
 
 DEEP = 30
 START = 2  # plies to skip, so that lines don't all start from the same position

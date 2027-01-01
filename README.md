@@ -236,7 +236,8 @@ Drag pieces to play, and the opponent replies. It needs both indexes in `data/` 
 Code:
 
 - `drill.py`: the server. `static/` is the page.
-- `judging.py`: saved scores, the live cache and verdicts
+- `saved_scores.py`: the live cache, and which saved score to go by
+- `judging.py`: verdicts, and what Stockfish should search
 - `stockfish.py`: background searches, newest first
 - `opponent.py`: the opponent's moves and the opening explorer
 - `history.py`: the training history and stats

@@ -16,9 +16,10 @@ import chess
 from flask import Flask, jsonify, request
 
 from history import PLAYED, History, statistics
-from judging import Judge, LiveCache, score_text
+from judging import Judge
 from opponent import Explorer, Opponent
 from position_index import HERE, Popularity, Scores
+from saved_scores import LiveCache, score_text
 from stockfish import Stockfish
 
 MAX_N = 13
@@ -72,29 +73,11 @@ def create_app(config, judge, opponent, history, typical, settings_file):
         history.add(kind, **details)
         return jsonify({})
 
-    def saved_score(board):
-        """(score, depth) of a position, or (None, None)."""
-        score, depth = judge.position_score(board)
-        if score is None and board.move_stack:
-            move = board.pop()
-            score, depth = judge.move_score(board, move)
-            board.push(move)
-        return score, depth
-
     @app.post("/api/score")
     def score():
         """Get a score from Stockfish if there's none. Ask again until it's done."""
         board = read_moves(request.get_json()["moves"])
-        found, depth = saved_score(board)
-        done, error = found is not None, None
-        if not done:
-            # Your last move is checked first. If it's the last move on the board, that
-            # check finds this score too.
-            before = board.copy()
-            checking = any(judge.is_checking(before, before.pop())
-                           for _ in range(min(2, len(board.move_stack))))
-            if not checking:
-                found, depth, done, error = judge.find_score(board)
+        found, depth, done, error = judge.line_score(board)
         return jsonify({"score": score_text(found), "depth": depth, "done": done, "error": error})
 
     @app.post("/api/position")
@@ -114,7 +97,7 @@ def create_app(config, judge, opponent, history, typical, settings_file):
         if outcome:
             score, depth = outcome.result(), None
         else:
-            score, depth = saved_score(board)
+            score, depth = judge.saved.line_score(board)
             score = score_text(score)
         legal = [move.uci() for move in board.legal_moves]
         return jsonify({
@@ -155,7 +138,7 @@ def create_app(config, judge, opponent, history, typical, settings_file):
 
     def describe(board, move, played, total):
         """How bad and how popular a move is, with None for what isn't known."""
-        loss = judge.shown_loss(board, move)
+        loss = judge.saved.shown_loss(board, move)
         return {"uci": move.uci(), "san": board.san(move),
                 "loss": None if loss is None else loss / 100,
                 "share": played / total if total else None}

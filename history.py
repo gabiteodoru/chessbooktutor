@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 
 import chess
 
-from judging import round_score
+from saved_scores import round_score
 
 PLAYED = ("move", "takeback", "redo", "help", "new", "n")
 

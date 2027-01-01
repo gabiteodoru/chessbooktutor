@@ -27,9 +27,10 @@ from werkzeug.serving import make_server
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import drill
 from history import History, first_tries, statistics
-from judging import Judge, LiveCache, score_text
+from judging import Judge
 from opponent import Explorer, Opponent
 from position_index import HERE
+from saved_scores import LiveCache, score_text
 from stockfish import Listing, Stockfish
 
 WAIT_MS = 2000  # upper limit; waits end as soon as the page is ready
@@ -210,7 +211,7 @@ def test_stockfish_settles_the_rest_and_it_is_kept(world, loss, level):
     found = verdict(world, "a2a3", "a7a5")
     assert (found["state"], found["level"]) == ("done", level)
     # A good move joins the opponent's pool.
-    pool = [m.uci() for m in world.judge.good_moves(after("a2a3"))]
+    pool = [m.uci() for m in world.judge.saved.good_moves(after("a2a3"))]
     assert ("a7a5" in pool) == (level == "good")
 
 
@@ -737,7 +738,7 @@ def test_stockfish_scores_a_position_without_a_score(choosing, world):
     assert choosing.page.text_content("#score") == "+0.5"
     assert not world.stockfish.searches
     world.build()  # as after a restart
-    assert world.judge.position_score(after("a2a3", "h7h6")) == (50, 20)
+    assert world.judge.saved.position_score(after("a2a3", "h7h6")) == (50, 20)
 
 
 def test_scoring_reports_errors_and_can_be_tried_again(world):
@@ -893,7 +894,7 @@ def test_real_stockfish(world):
         board = after("d2d4", "d7d5")
         move, by = world.opponent.pick(board)
         assert by == "stockfish"
-        assert 0 <= world.judge.shown_loss(board, move) <= world.judge.good
+        assert 0 <= world.judge.saved.shown_loss(board, move) <= world.judge.good
     finally:
         engine.close()
 

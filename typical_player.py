@@ -28,9 +28,10 @@ import numpy as np
 from tqdm import tqdm
 
 from history import History
-from judging import Judge, LiveCache
+from judging import Judge
 from opponent import Opponent
 from position_index import HERE, Popularity, Scores
+from saved_scores import LiveCache
 
 MOVES = 8
 MIN_TRIES = 30
@@ -67,12 +68,12 @@ def main():
                     if not moves:
                         break
                     move = random.choices(list(moves), moves.values())[0]
-                    if found := judge.saved_loss(board, move):
+                    if found := judge.saved.saved_loss(board, move):
                         losses[color, board.fullmove_number].append(min(found[0] / 100, cap))
                     else:
                         skipped[board.fullmove_number] += 1
                 else:
-                    if not opponent.popular(board) and not judge.good_moves(board):
+                    if not opponent.popular(board) and not judge.saved.good_moves(board):
                         break
                     move, _ = opponent.pick(board)
                 board.push(move)

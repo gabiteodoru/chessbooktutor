@@ -95,7 +95,7 @@ class Opponent:
             if kind == "popular":
                 if found := self.popular(board):
                     return random.choices(list(found), found.values())[0], kind
-            elif good := self.judge.good_moves(board):
+            elif good := self.judge.saved.good_moves(board):
                 return random.choice(list(good)), kind
         try:
             found = self.judge.wait_for_top(board)
@@ -109,5 +109,5 @@ class Opponent:
         """Every move the opponent could play, as [(move, times played, total)]."""
         popular = self.popular(board)
         total = sum(popular.values())
-        moves = [*popular, *(m for m in self.judge.good_moves(board) if m not in popular)]
+        moves = [*popular, *(m for m in self.judge.saved.good_moves(board) if m not in popular)]
         return [(move, popular.get(move, 0), total) for move in moves]
