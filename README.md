@@ -249,6 +249,8 @@ Code:
 - `stockfish.py`: background searches, most urgent first
 - `opponent.py`: the opponent's moves and the opening explorer
 - `history.py`: the training history and stats
+- `move_tools.py`: reading lists of moves, and piece values
+- `move_words.py`: what a move does, in words. Only `explain.py` uses it so far.
 
 Files it writes:
 

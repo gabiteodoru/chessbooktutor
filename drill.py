@@ -17,6 +17,7 @@ from flask import Flask, jsonify, request
 
 from history import PLAYED, History, statistics
 from judging import Judge
+from move_tools import piece_lead, read_moves
 from opponent import Explorer, Opponent
 from position_index import HERE, Popularity, Scores
 from saved_scores import LiveCache, score_text
@@ -24,14 +25,6 @@ from stockfish import Stockfish
 
 MAX_N = 13
 REMEMBERED = ("color", "choose", "n")  # settings changed in the app
-PIECE_VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
-
-
-def read_moves(moves):
-    board = chess.Board()
-    for uci in moves:
-        board.push(board.parse_uci(uci))
-    return board
 
 
 def create_app(config, judge, opponent, history, typical, settings_file):
@@ -91,9 +84,6 @@ def create_app(config, judge, opponent, history, typical, settings_file):
                 taken = replay.piece_at(move.to_square) or chess.Piece(chess.PAWN, not replay.turn)
                 captured.append(("w" if taken.color else "b") + taken.symbol().upper())
             sans.append(replay.san_and_push(move))
-        # From the board, not the captures, so that promotions count.
-        lead = sum(value * (len(board.pieces(kind, chess.WHITE)) - len(board.pieces(kind, chess.BLACK)))
-                   for kind, value in PIECE_VALUES.items())
         outcome = board.outcome()
         if outcome:
             score, depth = outcome.result(), None
@@ -109,7 +99,8 @@ def create_app(config, judge, opponent, history, typical, settings_file):
             "exposing": [move.uci() for move in board.pseudo_legal_moves if move.uci() not in legal],
             "sans": sans,
             "captured": captured,  # e.g. ["bP", "wN"]
-            "lead": lead,  # White's lead in piece values
+            # From the board, not the captures, so that promotions count.
+            "lead": piece_lead(board),
             "score": score,
             "depth": depth,
             "over": outcome.termination.name.replace("_", " ").lower() if outcome else None,

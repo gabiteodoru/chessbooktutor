@@ -9,9 +9,13 @@ after the move's name, such as "takes the pawn on e5".
 
 import chess
 
-# The king has no value, since it can't be taken.
-VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9,
-          chess.KING: 0}
+from move_tools import VALUES
+
+
+def name_move(board, move):
+    """A move that hasn't been played yet, with its number, such as "2... Nc6"."""
+    dots = "." if board.turn == chess.WHITE else "..."
+    return f"{board.fullmove_number}{dots} {board.san(move) if move else '(pass)'}"
 
 
 def name_piece(board, square):

@@ -28,6 +28,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import drill
 from history import History, first_tries, statistics
 from judging import Judge
+from move_tools import read_moves
+from move_words import name_move
 from opponent import Explorer, Opponent
 from position_index import HERE
 from saved_scores import LiveCache, score_text
@@ -776,6 +778,22 @@ def test_show_top_moves_with_stockfish(ui, world):
 def test_captures_from_the_moves(world, line, captured, lead):
     found = world.app.test_client().post("/api/position", json={"moves": line.split()}).get_json()
     assert (found["captured"], found["lead"]) == (captured, lead)
+
+
+def test_reading_moves_with_a_pass():
+    board = read_moves(["e2e4", "0000", "d1h5"])
+    assert board.fen().split()[:2] == ["rnbqkbnr/pppppppp/8/7Q/4P3/8/PPPP1PPP/RNB1KBNR", "b"]
+    for illegal in (["e2e5"], ["e2e4", "f7f6", "d1h5", "0000"]):  # the last is a pass in check
+        with pytest.raises(ValueError):
+            read_moves(illegal)
+
+
+def test_move_names():
+    board = chess.Board()
+    assert name_move(board, chess.Move.from_uci("g1f3")) == "1. Nf3"
+    board.push_san("e4")
+    assert name_move(board, chess.Move.from_uci("b8c6")) == "1... Nc6"
+    assert name_move(board, chess.Move.null()) == "1... (pass)"
 
 
 def test_captured_pieces(choosing):

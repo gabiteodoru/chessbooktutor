@@ -24,7 +24,8 @@ import chess
 import chess.engine
 from flask import Flask, jsonify, request
 
-from move_words import VALUES, describe_move
+from move_tools import VALUES, piece_lead, read_moves
+from move_words import describe_move, name_move
 from position_index import HERE, MATE, MAX_CP, Popularity
 from saved_scores import rounded_delta, score_text
 from stockfish import white_score
@@ -111,34 +112,12 @@ class Answers:
 
 # ---- Moves and scores ----
 
-def read_moves(moves):
-    """A board after these moves, where "0000" means the player passes."""
-    board = chess.Board()
-    for uci in moves:
-        move = board.parse_uci(uci)
-        if not move and board.is_check():
-            raise ValueError("You can't pass while in check")
-        board.push(move)
-    return board
-
-
 def read_text(text):
     """Read moves like "1. e4 e5 2. Nf3" into computer notation."""
     board = chess.Board()
     for san in re.sub(r"\d+\.+", " ", text).split():
         board.push_san(san)
     return [move.uci() for move in board.move_stack]
-
-
-def name_move(board, move):
-    dots = "." if board.turn == chess.WHITE else "..."
-    return f"{board.fullmove_number}{dots} {board.san(move) if move else '(pass)'}"
-
-
-def lead(board):
-    """White's lead in piece values."""
-    return sum(VALUES[piece.piece_type] * (1 if piece.color else -1)
-               for piece in board.piece_map().values())
 
 
 def score_words(score):
@@ -159,7 +138,7 @@ def describe_step(board, move):
     return {"uci": move.uci(), "name": name_move(board, move), "facts": facts,
             "from": chess.square_name(move.from_square) if move else None,
             "to": chess.square_name(move.to_square) if move else None,
-            "targets": [chess.square_name(square) for square in targets], "lead": lead(after)}
+            "targets": [chess.square_name(square) for square in targets], "lead": piece_lead(after)}
 
 
 def suggest(board, popularity, bands):
@@ -218,7 +197,7 @@ def create_app(answers, popularity, bands, good, first):
         board = read_moves(request.get_json()["moves"])
         return jsonify({
             "fen": board.fen(), "legal": [move.uci() for move in board.legal_moves],
-            "turn": "White" if board.turn else "Black", "lead": lead(board),
+            "turn": "White" if board.turn else "Black", "lead": piece_lead(board),
             "check": chess.square_name(board.king(board.turn)) if board.is_check() else None,
             "over": board.is_game_over(),
             "suggested": [{"uci": move.uci(), "name": name_move(board, move), "why": why}
@@ -236,7 +215,7 @@ def create_app(answers, popularity, bands, good, first):
         reply = {"done": answer.done and (not other or other.done),
                  "error": answer.error or (other and other.error), "score": None, "depth": None,
                  "best": None, "delta": None, "good": None, "value": None,
-                 "start_lead": lead(before), "steps": [describe_step(before, move)]}
+                 "start_lead": piece_lead(before), "steps": [describe_step(before, move)]}
         if not answer.found:
             return jsonify(reply)
         score, depth, line = answer.found

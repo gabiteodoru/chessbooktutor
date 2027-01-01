@@ -16,7 +16,8 @@ To get:
 - **A new kind of search:** subclass `Search` in `stockfish.py`, and have `Judge` submit it. `Check` compares a move with the best, and `Listing` lists the best moves.
 - **Saved Stockfish results:** `LiveCache.add_analysis()` and `.analyses()` in `saved_scores.py`. Each `Analysis` has `lines`, the moves Stockfish expects after each move it scored. Lichess's analyses and older ones of ours have none.
 - **Conversions:** `white_score(score)` in `stockfish.py` turns a Stockfish score into ours. `rounded_delta(board, best, score)` and `score_text(score)` are in `saved_scores.py`.
-- **A move in words:** `describe_move(board, move)` in `move_words.py`.
+- **A move in words:** `describe_move(board, move)` in `move_words.py`. `name_move()` there gives names such as `2... Nc6`.
+- **A board from a list of moves:** `read_moves(moves)` in `move_tools.py`, where `0000` is a pass. Piece values and `piece_lead(board)` are there too.
 - **A server route:** `create_app()` in `drill.py`. The page calls it with `request()` in `static/board.js`.
 - **Drawing on the board:** `drawArrow()`, `tint()` and `clearOverlay()` in `static/board.js`, which `explain.html` uses too. It knows nothing about the game.
 - **The page:** in `static/drill.js`, `refresh()` loads a position and gets the computer's reply, `play()` makes a move, and `draw()` redraws the panel and arrows.
