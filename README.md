@@ -259,12 +259,14 @@ Files it writes:
 - `settings.json`: N, color and "Choose opponent move", as you last left them (git-ignored)
 - `data/live_cache.jsonl`: explorer answers and Stockfish results. Since January 2027, those include the line Stockfish expects after every move it scored. Safe to delete, but getting it all back means searching again.
 
-Tests, which take about 25 seconds, use fakes for Lichess and the saved data, and don't change your files:
+Tests, which take about 30 seconds, use fakes for Lichess and the saved data, and don't change your files:
 
 ```bash
 uv run --with playwright playwright install chromium-headless-shell    # first time only
-uv run tests/test_drill.py
+uv run tests/run_tests.py
 ```
+
+To run one file, add e.g. `-k test_stats`. The fakes are in `tests/fakes.py`.
 
 To see the app with real scores and Stockfish, `uv run tests/play_real_line.py` plays a line in it, with a temporary history. `uv run time_depths.py` times how long Stockfish takes to reach each depth.
 

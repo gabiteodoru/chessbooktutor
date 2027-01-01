@@ -28,7 +28,8 @@ To get:
 - **A server route:** `create_app()` in `drill.py`. The page calls it with `request()` in `static/board.js`.
 - **Drawing on the board:** `drawArrow()`, `tint()` and `clearOverlay()` in `static/board.js`, which `explain.html` uses too. It knows nothing about the game.
 - **The page:** in `static/drill.js`, `refresh()` loads a position and gets the computer's reply, `play()` makes a move, and `draw()` redraws the panel and arrows.
-- **Fakes for tests:** `World` in `tests/test_drill.py` is the whole app with fake scores, games and Stockfish.
+- **Fakes for tests:** `World` in `tests/fakes.py` is the whole app with fake scores, games and Stockfish. The helpers that several test files use are there too, and the fixtures are in `tests/conftest.py`.
+- **The tests for an area:** `test_judging.py`, `test_opponent.py`, `test_stats.py`, `test_moves.py`, `test_stockfish.py` and `test_page.py` (in a browser), all in `tests/`. `uv run tests/run_tests.py` runs them all, and `-k test_stats` after it runs one file.
 
 Rules:
 

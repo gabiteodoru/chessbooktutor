@@ -9,36 +9,12 @@ Order for both plans:
 1. **The code map** (`PLAN_WHY.md`, step 1). Done: it's in `CLAUDE.md`. It describes only what exists, and each later step updates it.
 2. **Saving the lines** (`PLAN_WHY.md`, step 2). Done.
 3. **The shared board code** (`PLAN_WHY.md`, step 3). Done.
-4. **Read less code per task** ([below](#next-read-less-code-per-task)). **Next**, before any feature.
+4. **Read less code per task.** Done: there's a reading rule in `CLAUDE.md`, and the tests are split by area.
 5. **"Ask Stockfish" buttons** (item 1 here). Decide their layout together with that of "Why?", since they share the space. "Why?" may make the button beside the opponent's move unnecessary.
-6. **"Why?"** (`PLAN_WHY.md`, steps 4 and 5). It can swap places with the buttons.
+6. **"Why?"** (`PLAN_WHY.md`, steps 4 and 5). It can swap places with the buttons. Put it in its own file, such as `static/why.js`, rather than adding it to `drill.js`.
 7. **Reusing a best move** (item 2 here), if it still seems worth it.
 
 The threads test (item 3 here) can happen at any time.
-
-## Next: read less code per task
-
-Reading the source for the shared board code took Claude's context from about 30k to 100k tokens. Much of that wasn't needed: nearly all of `test_drill.py`, all of `judging.py`, and the README's Lichess sections. Two changes, each its own commit, with no change to how the app behaves.
-
-**A. A reading rule in `CLAUDE.md`,** next to the code map:
-
-- Start from the map, search for the function, and read only that part of the file.
-- Read a whole file only when restructuring it, or if it's short.
-- In the README, search for the section instead of reading it all.
-- To add a test, read the shared helpers and the file for that area, not every test.
-
-**B. Split `tests/test_drill.py`** (about 1,200 lines). It's already divided by `# ----` headings. Suggested files, all in `tests/`:
-
-- **`fakes.py`:** `World`, the other fakes, and the helpers that several areas use: `after()`, `as_moves()`, `verdict()`, `play()` and `stats()`. Check which others are shared.
-- **`conftest.py`:** the fixtures `world`, `browser`, `ui` and `choosing`, and the `Page` class.
-- **`test_judging.py`, `test_opponent.py`, `test_stats.py`, `test_page.py` and `test_stockfish.py`:** the last has the search queue and the real Stockfish test. Some tests are under the wrong heading now, such as server tests among the browser ones, so move them where they belong.
-- **One command for all the tests.** The dependencies are in the `# /// script` block of `test_drill.py`, and pytest doesn't read those. So keep one small script that has the block and runs the folder, and that passes on arguments such as `-k`. Keeping the name `test_drill.py` would save changing the docs, but `run_tests.py` is clearer.
-- **Check that nothing was lost:** 91 tests passed before the split, in about 30 seconds.
-- **Update** the code map, the README, "Tools" below, and the comment at the top of `play_real_line.py`, which all name `test_drill.py`.
-
-To find things, search for headings and `def` lines first. Moving the tests does mean handling the whole file once.
-
-Later, when building "Why?", put it in its own file, such as `static/why.js`, rather than adding it to `drill.js`.
 
 Read first:
 
@@ -119,6 +95,6 @@ And for 4 checks along one line, one run each (two searches side by side):
 
 ## Tools
 
-- `uv run tests/test_drill.py`: all the tests, in about 30 seconds
+- `uv run tests/run_tests.py`: all the tests, in about 30 seconds
 - `uv run tests/play_real_line.py`: plays a line in the real app, with real scores and Stockfish but a temporary history. Useful for the buttons. `--screenshot` saves a picture.
 - `uv run time_depths.py`: the time to reach each depth, for top 1, top 8 and so on. A starting point for the threads test, but it runs one search at a time and measures only time.

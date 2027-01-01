@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["chess", "flask", "numpy", "requests", "python-dotenv", "playwright"]
 # ///
-"""Play a line in the real app, to see what the fakes in test_drill.py can't show.
+"""Play a line in the real app, to see what the fakes in fakes.py can't show.
 
 Run with: uv run tests/play_real_line.py [--moves "e4 e5 ..."] [--screenshot app.png]
 
