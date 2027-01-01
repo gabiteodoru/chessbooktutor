@@ -113,12 +113,12 @@ class RequestLog:
         return f"{time.monotonic() - self.start:7.3f}s"
 
 
-def save_failure(node, page, log, errors):
+def save_failure(folder, node, page, log, errors):
     """Save what tells a missed drag (the move isn't in `moves`) from a slow reply
-    (it is, but `position` is null)."""
-    FAILURES.mkdir(exist_ok=True)
+    (it is, but `position` is null). Returns the path of the text file."""
+    folder.mkdir(exist_ok=True)
     name = re.sub(r"\W+", "_", node.name)[:80]
-    path = FAILURES / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}.txt"
+    path = folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}.txt"
     saved_at = log.seconds()
     try:
         state = page.evaluate("""() => ({moves, ply, position, scoring,
@@ -136,7 +136,7 @@ def save_failure(node, page, log, errors):
         "Failure": report.longreprtext if report else "while setting up the test"}
     path.write_text(node.nodeid + "\n" + "".join(
         f"\n## {title}\n\n{body}\n" for title, body in parts.items()))
-    node.config.stash[SAVED].append(path)
+    return path
 
 
 @pytest.fixture
@@ -152,12 +152,14 @@ def ui(browser, world, request):
     try:
         page.goto(f"http://127.0.0.1:{server.server_port}")
         ui = Page(page)
+        ui.log = log
         ui.settle(0)
         yield ui
     finally:
         report = request.node.stash.get(REPORT, None)
         if errors or not (report and report.passed):
-            save_failure(request.node, page, log, errors)
+            path = save_failure(FAILURES, request.node, page, log, errors)
+            request.config.stash[SAVED].append(path)
         page.close()
         server.shutdown()
     assert errors == []

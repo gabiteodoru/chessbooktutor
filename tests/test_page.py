@@ -6,6 +6,7 @@ import random
 import chess
 import pytest
 
+from conftest import save_failure
 from fakes import after, as_moves, play, stats
 from stockfish import Check
 
@@ -418,3 +419,14 @@ def test_game_over(choosing):
     choosing.play("f2f3", "e7e5", "g2g4", "d8h4")
     choosing.wait_text("#turn", "Game over: checkmate.")
     assert choosing.page.text_content("#score") == "0-1"
+
+
+def test_what_a_failure_saves(choosing, tmp_path, request):
+    choosing.play("e2e4")
+    choosing.drag("e7", "e3")  # a missed drag
+    path = save_failure(tmp_path, request.node, choosing.page, choosing.log, ["an error"])
+    saved = path.read_text()
+    for part in ('moves: ["e2e4"]\nply: 1\nposition: {', "\nan error\n", "1. e4: best move.",
+                 'sent /api/position {"moves":["e2e4"]}', "answered /api/position"):
+        assert part in saved
+    assert path.with_suffix(".png").stat().st_size > 0
