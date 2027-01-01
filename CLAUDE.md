@@ -6,6 +6,13 @@ See `README.md` for goals, Lichess API behavior, and how to interpret scores.
 
 Update this when you add or move something listed here. Details are in the comment at the top of each file. The README lists what each file is for, under "The drill app".
 
+Read only what the task needs:
+
+- Start from this map, search for the function, and read only that part of the file.
+- Read a whole file only when restructuring it, or if it's short.
+- In the README, search for the section instead of reading it all.
+- To add a test, read the shared helpers and the tests for that area, not every test.
+
 To get:
 
 - **How often moves are played:** `Popularity().moves(board, bands)` in `position_index.py` gives `{move: times played}`. `Opponent.popular(board)` in `opponent.py` also asks Lichess's explorer when there are few games.
