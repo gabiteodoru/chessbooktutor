@@ -20,6 +20,7 @@ To get:
 - **A move's delta, with a search if needed:** `Judge.verdict(board, move)` in `judging.py` for your moves, which also **records it in the history**. `Judge.their_delta()` is for the opponent's, and doesn't.
 - **A position's score:** `SavedScores.position_score(board)`, or `Judge.line_score(board)` to search if needed.
 - **The best moves:** `SavedScores.top_moves(board)`, or `Judge.list_top(board)` to search if needed.
+- **Our own Stockfish's answer, not Lichess's:** `Judge.list_top(board, ask=True)` and `Judge.ask_their_delta(board, move)` search unless it's saved. `SavedScores.listed_by_stockfish(board)` and `from_stockfish(board, move)` say whether it is.
 - **A new kind of search:** subclass `Search` in `stockfish.py`, and have `Judge` submit it. `Check` compares a move with the best, and `Listing` lists the best moves.
 - **Saved Stockfish results:** `LiveCache.add_analysis()` and `.analyses()` in `saved_scores.py`. Each `Analysis` has `lines`, the moves Stockfish expects after each move it scored. Lichess's analyses and older ones of ours have none.
 - **Conversions:** all in `scores.py`. `white_score(score)` turns a Stockfish score into ours, `rounded_delta(board, best, score)` compares two scores, and `score_text(score)` is for showing one.
@@ -38,7 +39,7 @@ Rules:
 - Positions are identified by `board.epd()`, and moves are sent and saved in computer notation (`e2e4`).
 - Some functions, such as `line_score()`, `shown_delta()` and `their_delta()`, look at the moves before the position. Give them a board that has its moves, not one made from a FEN.
 - Searches that take time are polled: the page asks again until the answer says it's done.
-- Moves, "Show top moves" clicks and verdicts in `history.jsonl` count in the stats, so add only what should.
+- Moves, "Show top moves" and "Ask Stockfish" clicks and verdicts in `history.jsonl` count in the stats, so add only what should.
 
 ## Running Python
 

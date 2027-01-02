@@ -17,7 +17,7 @@ good = 0.3        # up to this far behind the best is good (green), and more is 
                   # Arrow colors are set separately, in deltaColor() in static/drill.js
 close = 0.1       # when scores come from different analyses, how near `good` is too
                   # close to call, so that Stockfish has to check
-min_depth = 20    # ignore saved analyses shallower than this
+min_depth = 20    # ignore Lichess's analyses shallower than this
 disagree = 0.2    # when saved scores differ by more than this on how far a move is behind
                   # the best, Stockfish checks it. If it agrees with none of them to
                   # within this, it searches deeper

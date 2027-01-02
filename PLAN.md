@@ -10,8 +10,8 @@ Order for both plans:
 2. **Saving the lines** (`PLAN_WHY.md`, step 2). Done.
 3. **The shared board code** (`PLAN_WHY.md`, step 3). Done.
 4. **Read less code per task.** Done: there's a reading rule in `CLAUDE.md`, and the tests are split by area.
-5. **"Ask Stockfish" buttons** (item 1 here). **Next.** Decide their layout together with that of "Why?", since they share the space. "Why?" may make the button beside the opponent's move unnecessary.
-6. **"Why?"** (`PLAN_WHY.md`, steps 4 and 5). It can swap places with the buttons. Put it in its own file, such as `static/why.js`, rather than adding it to `drill.js`.
+5. **"Ask Stockfish" buttons.** Done.
+6. **"Why?"** (`PLAN_WHY.md`, steps 4 and 5). **Next.** Put it in its own file, such as `static/why.js`, rather than adding it to `drill.js`.
 7. **Reusing a best move** (item 2 here), if it still seems worth it.
 
 The threads test (item 3 here) can happen at any time.
@@ -30,8 +30,9 @@ Terms:
 
 - Split `judging.py`: `saved_scores.py` picks which saved score to trust, `judging.py` decides what to search, and `stockfish.py` runs the searches.
 - Searches wait in order of urgency and are never interrupted. Stockfish keeps its memory between them.
-- The deeper evidence counts, and SF settles conflicts.
+- SF's results count before LC's, whatever their depth. Between LC's, the deeper evidence counts, and SF settles conflicts.
 - The opponent's moves get a delta after saved scores run out.
+- "Ask Stockfish" beside "Show top moves", and "Ask" beside the opponent's last move. They search only if SF hasn't answered yet, with the normal limits.
 
 ## Decided
 
@@ -39,23 +40,8 @@ Terms:
 - **Keep two searches side by side for a check:** one for the best move, one for yours. One search can't promise both the true best move and a score for yours, unless it lists every legal move. Top 8 took about 6 times as long as top 1, so "top 8 first, then yours if it's missing" would be slower.
 - **Don't search while you're thinking,** for now. It would save less than a second per check.
 - **Keep the `loss` field in `history.jsonl`,** so that old entries still load. Everywhere else it's "delta".
-
-## 1. "Ask Stockfish" buttons
-
-Gabi wants to be able to ask for a search explicitly, both when looking at their own best moves and when looking at the computer's move. The layout below was suggested, but not confirmed.
-
-- **Next to "Show top moves":** a fresh top 8, with live arrows, even if the saved lists are complete. Before you've moved, it counts as help, like "Show top moves".
-- **Beside the opponent's last move:** checks that move against the best one.
-- **When you choose the opponent's moves:** refreshes those arrows instead.
-- **All of them:** depth 25 or 30 seconds (the `deeper_` settings), and the result beats everything saved.
-
-What to watch for in the code:
-
-- `Judge.list_top()` returns straight away if the saved lists are complete, and `Judge.their_delta()` if there's any saved delta. Both need a way to search regardless.
-- You're waiting for these, so their urgency is `WAITED_FOR`. But `deeper` now also means "settles a disagreement": `finish_listing()` saves such a search as unranked, and `look_at()` never drops it. A search from the button should be ranked, should settle every move it lists, and should be dropped if you leave before it starts.
-- `SavedScores.weigh()` takes the deepest search that settled a move, and the oldest if they're equally deep. After asking again, the newest should win.
-- A check of the opponent's move must stay out of the history (`shown_at` in `start_check()`).
-- Open question: a top 8 doesn't cover every move the opponent might play, so some arrows could stay at `?`. `Listing(only=...)` can search chosen moves, but each extra one takes time.
+- **SF never searches the same thing twice,** even if you ask. The longer search (`deeper_` settings) is only for settling a disagreement with LC, once per move.
+- **"Ask Stockfish" covers only the best 8 moves,** also when you choose the opponent's. There can be 20 others, mostly rare. To ask about one of those, play it.
 
 ## 2. Reuse a best move SF has already found
 
@@ -89,13 +75,14 @@ And for 4 checks along one line, one run each (two searches side by side):
 
 ## Open concerns
 
-- **Browser tests may time out now and then.** On 2 January 2027, `test_copy_moves` and `test_live_progress_then_late_verdict` each did once, then everything passed 6 times in a row. The cause is unknown. If it happens again, read the file saved in `tests/failures/` before running the tests again or raising the time limit.
+- **Browser tests may time out now and then.** On 2 January 2027, `test_copy_moves` and `test_live_progress_then_late_verdict` each did once, then everything passed 6 times in a row. The cause is unknown. `test_refused_because_of_check` fails in about 1 run in 12, because a drag has no effect: see [BUG_DRAGS.md](BUG_DRAGS.md). If another test times out, read the file saved in `tests/failures/` before running the tests again or raising the time limit.
 - **A depth 25 search can hold up the next one for up to 30 seconds,** since nothing is interrupted. If that's annoying, lower `deeper_seconds`.
 - **The trust rules rest on a few dozen examples,** and will be rewritten. The known weak spots are listed in `saved_scores.py`.
+- **The position's score can still be LC's after you've asked SF.** `SavedScores.position_score()` takes the deepest analysis. Only deltas put SF first.
 - **Deltas worked out from two separate searches are rougher.** That includes many of the opponent's.
 
 ## Tools
 
 - `uv run tests/run_tests.py`: all the tests, in about 30 seconds
-- `uv run tests/play_real_line.py`: plays a line in the real app, with real scores and Stockfish but a temporary history. Useful for the buttons. `--screenshot` saves a picture.
+- `uv run tests/play_real_line.py`: plays a line in the real app, with real scores and Stockfish but a temporary history. `--ask` clicks the "Ask" buttons at the end, and `--screenshot` saves a picture.
 - `uv run time_depths.py`: the time to reach each depth, for top 1, top 8 and so on. A starting point for the threads test, but it runs one search at a time and measures only time.

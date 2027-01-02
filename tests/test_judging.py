@@ -81,7 +81,7 @@ def top_after_a3(world):
     return {move.uci(): delta for move, delta in moves.items()}, done
 
 
-@pytest.mark.parametrize("depth", [20, 15])  # 15 is too shallow to be used later
+@pytest.mark.parametrize("depth", [20, 15])  # 15 is what it reached when time ran out
 def test_top_moves_match_verdicts_once_the_search_is_done(world, depth):
     world.scores.add("a2a3", 48, {"e7e5": 0, "d7d5": 10})  # too short to be complete
     assert top_after_a3(world) == ({"e7e5": 0, "d7d5": 10}, False)
@@ -90,9 +90,10 @@ def test_top_moves_match_verdicts_once_the_search_is_done(world, depth):
     assert top_after_a3(world) == ({"e7e5": 0, "d7d5": 50, "g8f6": 90}, False)
     # Stockfish scores everything higher, which isn't a disagreement.
     world.stockfish.finish(depth=depth, scores=as_moves({"d7d5": 40, "e7e5": 50, "g8f6": 60}))
-    assert top_after_a3(world) == ({"e7e5": 0, "d7d5": 10, "g8f6": 20}, True)
+    # Its deltas count, even though the saved ones claim to be deeper.
+    assert top_after_a3(world) == ({"d7d5": 0, "e7e5": 10, "g8f6": 20}, True)
     assert not world.stockfish.searches
-    assert verdict(world, "a2a3", "d7d5")["delta"] == 0.1
+    assert verdict(world, "a2a3", "e7e5")["delta"] == 0.1
 
 
 def test_listing_that_disagrees_is_settled_by_a_deeper_search(world):
@@ -159,8 +160,65 @@ def test_conflicting_evidence_is_settled_by_stockfish(world, direct, pair):
     world.build()  # as after a restart
     assert verdict(world, "a2a3", "d7d6")["delta"] == direct / 100
     assert world.judge.saved.shown_delta(board, d6) == direct
-    # The check didn't settle anything about the best move.
-    assert world.judge.saved.weigh(board, chess.Move.from_uci("e7e5"))[0].depth == 42
+    # The best move goes by our Stockfish too now.
+    assert world.judge.saved.weigh(board, chess.Move.from_uci("e7e5"))[0].depth == 20
+
+
+def test_a_move_is_disputed_only_once(world):
+    board, d5 = after("a2a3"), chess.Move.from_uci("d7d5")
+    world.scores.add("a2a3", 48, {"e7e5": 0, "d7d5": 50})
+    for uci in ("a7a6", "h7h6"):  # Stockfish calls d5 best in both checks
+        verdict(world, "a2a3", uci)
+        world.stockfish.finish(depth=20, best=d5, best_score=0, score=90, delta=90, bad=True)
+        if uci == "a7a6":  # only the first one leads to a longer search
+            world.stockfish.finish(depth=25, best=d5, best_score=0, score=90, delta=90, bad=True)
+        assert not world.stockfish.searches
+    assert world.judge.saved.shown_delta(board, d5) == 0
+
+
+EIGHT = ("e7e5", "d7d5", "g8f6", "c7c5", "e7e6", "c7c6", "b8c6", "g7g6")
+
+
+def ask_top(world):
+    found, done, *_ = world.judge.list_top(after("a2a3"), ask=True)
+    return {move.uci(): delta for move, delta in found.items()}, done
+
+
+def test_asking_for_top_moves_searches_even_if_lichess_has_a_complete_list(world):
+    world.scores.add("a2a3", 48, {"e7e5": 0, "h7h6": 10, "a7a6": 90})
+    assert top_after_a3(world)[1]
+    assert ask_top(world) == ({"e7e5": 0, "h7h6": 10, "a7a6": 90}, False)
+    world.stockfish.finish(
+        depth=18, scores=as_moves({uci: 10 * i for i, uci in enumerate(EIGHT)}))
+    # h6 is only in Lichess's list, so it's gone.
+    expected = {uci: 10 * i for i, uci in enumerate(EIGHT)}, True
+    assert ask_top(world) == top_after_a3(world) == expected
+    world.build()  # as after a restart
+    assert ask_top(world) == expected
+    assert not world.stockfish.searches  # it never searches twice
+
+
+def test_asking_for_top_moves_can_be_tried_again_if_it_fails(world):
+    ask_top(world)
+    world.stockfish.finish(error="crashed")
+    assert world.judge.list_top(after("a2a3"), ask=True) == ({}, True, None, "crashed")
+    assert not ask_top(world)[1]
+    assert len(world.stockfish.searches) == 1
+
+
+def test_asking_about_the_opponents_move(world):
+    board, move = after("e2e4"), chess.Move.from_uci("c7c5")
+    assert world.judge.their_delta(board, move) == (10, True)  # from Lichess
+    assert world.judge.ask_their_delta(board, move) == (None, False, None)
+    world.stockfish.finish(error="crashed")
+    assert world.judge.ask_their_delta(board, move) == (10, True, "crashed")
+    world.judge.ask_their_delta(board, move)
+    # It disagrees with Lichess, but there's no longer search for the opponent's moves.
+    world.stockfish.finish(depth=20, best=chess.Move.from_uci("e7e5"), best_score=0,
+                           score=60, delta=60, bad=True)
+    assert world.judge.ask_their_delta(board, move) == (60, True, None)
+    assert world.judge.their_delta(board, move) == (60, True)
+    assert not world.stockfish.searches and not world.events("verdict")
 
 
 def test_listing_settles_conflicts_where_it_agrees_with_one_side(world):

@@ -27,7 +27,11 @@ Words used below:
     are two searches, so nothing cancels out, but it works for unlisted moves.
 
 Steps, in saved_scores.py unless it says otherwise:
-  1. If SF already settled this move (step 6), use that, whatever else is saved.
+  1. If SF has scored this move in a search of the position before it, use that, even if
+     LC claims to be deeper or the search ran out of time early. With several, one that
+     settled the move (step 6) comes first, then the deepest.
+     Why: LC's depths don't say which version or settings they came from. And SF's
+     scores mostly stop changing around depth 20 (see the README).
   2. Otherwise collect the evidence: one direct delta, from the deepest analysis that
      has the move, and one pair. Either can be missing. A pair is only as deep as the
      shallower of its two analyses.
@@ -43,7 +47,8 @@ Steps, in saved_scores.py unless it says otherwise:
   6. judging.py: an SF result within `disagree` of any of the evidence, or with none
      to compare it with, settles the move. If it agrees with none of it, SF searches
      again, deeper, but only the best move and the disputed ones. That always settles
-     them.
+     them. It happens once per move: results SF already has aren't disputed again.
+     Until it's done, step 1 uses the first result.
 
 Known weak spots:
   - Depths from different Stockfish versions aren't really comparable, but step 3
@@ -138,12 +143,15 @@ class SavedScores:
         self.scores, self.live, self.history = scores, live, history
 
     def analyses(self, board, min_depth=0):
-        """Everything saved about a position, with rounded scores, deepest first."""
+        """Everything saved about a position, with rounded scores, deepest first.
+
+        `min_depth` is only for LC. An SF search that ran out of time early counts too,
+        or asking again would only run it again.
+        """
         found = self.live.analyses(board) + [
             Analysis(depth, moves, True, "Lichess")
-            for depth, moves in self.scores.analyses(board)]
-        found = sorted((a for a in found if a.depth >= min_depth and a.scores),
-                       key=lambda a: -a.depth)
+            for depth, moves in self.scores.analyses(board) if depth >= min_depth]
+        found = sorted((a for a in found if a.scores), key=lambda a: -a.depth)
         return [a._replace(scores={move: round_score(s) for move, s in a.scores.items()})
                 for a in found]
 
@@ -154,8 +162,8 @@ class SavedScores:
 
     def weigh(self, board, move, min_depth=None):
         """Steps 1-3: what's saved about a move's delta, as [Evidence], most trusted
-        first. Empty if there's nothing. Ignores analyses below `min_depth`, which is
-        normally the one in the settings.
+        first. Empty if there's nothing. Ignores LC analyses below `min_depth`, which
+        is normally the one in the settings.
 
         A move missing from a list isn't assumed to be bad, since good ones can be.
         """
@@ -165,10 +173,9 @@ class SavedScores:
             delta = get_delta(board, best_score(board, a.scores), a.scores[move])
             return Evidence(delta, a.depth, a.source)
 
-        # Step 1. An SF search that ran out of time early doesn't settle anything.
-        for a in found:
-            if move in a.decides and a.depth >= self.min_depth:
-                return [direct(a)]
+        # Step 1. min() takes the first of equals, which is the deepest.
+        if ours := [a for a in found if a.source == "Stockfish" and move in a.scores]:
+            return [direct(min(ours, key=lambda a: move not in a.decides))]
 
         # Step 2: the deepest analysis that has the move...
         evidence = [direct(a) for a in found if move in a.scores][:1]
@@ -184,6 +191,15 @@ class SavedScores:
 
         # Step 3. Sorting keeps the direct one first if they're equally deep.
         return sorted(evidence, key=lambda e: -e.depth)
+
+    def from_stockfish(self, board, move):
+        """Whether our own SF has scored this move (step 1)."""
+        return any(move in a.scores for a in self.live.analyses(board))
+
+    def listed_by_stockfish(self, board):
+        """Whether our own SF has listed the best moves here."""
+        full = min(LISTED, board.legal_moves.count())
+        return any(a.ranked and len(a.scores) >= full for a in self.live.analyses(board))
 
     def is_listed(self, board, move):
         """Whether the move has a direct delta (step 2)."""
@@ -258,11 +274,16 @@ class SavedScores:
 
         Good moves count even if they aren't in a list. Bad ones that were only
         checked because you played them don't, as better ones may be unknown.
+
+        Once SF has made its own list, moves that only LC has are left out.
         """
         found = self.good_moves(board)
         for a in self.analyses(board, self.min_depth):
             if a.ranked:
                 found |= {move: self.weigh(board, move)[0].delta for move in a.scores}
+        if self.listed_by_stockfish(board):
+            found = {move: delta for move, delta in found.items()
+                     if self.from_stockfish(board, move)}
         return best_first(found, LISTED)
 
     def good_moves(self, board):
@@ -284,8 +305,9 @@ class SavedScores:
         return best_first(found)
 
     def is_complete(self, board):
-        """Whether the saved lists cover every good move."""
+        """Whether the saved lists cover every good move, or are all we'd get from SF."""
         legal = board.legal_moves.count()
-        return any(a.ranked and (len(a.scores) >= legal or self.reach(board, a) > self.good)
-                   for a in self.analyses(board, self.min_depth))
+        return self.listed_by_stockfish(board) or any(
+            a.ranked and (len(a.scores) >= legal or self.reach(board, a) > self.good)
+            for a in self.analyses(board, self.min_depth))
 

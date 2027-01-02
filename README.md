@@ -35,9 +35,9 @@ Built for N from 4 up to about 6-8. For how to use the app, see [The drill app](
   - **Popular:** what players at your level (1400-1799) play, in proportion to how often. This includes popular mistakes.
   - **Good:** every move the scores index lists within 0.3 of the best, even if few people play it. Good moves found in neither source are skipped.
 - **Your good moves become opponent moves.** If you play a move that isn't in the opponent's pool and it scores within 0.3 of the best, add it to the pool. The app can then play it against you when you're on the other side.
-- **Judge each move after it's played:** first from saved scores (live cache and scores index). Stockfish runs only if they don't settle it. Before you've moved, it only looks at a position to find a missing score, or if you ask for the top moves. It also finds the opponent's move when nothing saved can.
+- **Judge each move after it's played:** first from saved scores (live cache and scores index). Stockfish runs only if they don't settle it. Before you've moved, it only looks at a position to find a missing score, or if you ask for the top moves or a check of the opponent's move. It also finds the opponent's move when nothing saved can.
 - **Don't make the player wait for a verdict.** The opponent replies straight away, unless Stockfish has to find its move. A late verdict appears when it's ready, says which move it's about, and offers to go back if it was a mistake.
-- **Live cache:** save everything looked up or computed while playing, with its source and depth. A shallower result never replaces a deeper one. This also keeps verdicts the same from one day to the next.
+- **Live cache:** save everything looked up or computed while playing, with its source and depth. A shallower Stockfish result never replaces a deeper one. This also keeps verdicts the same from one day to the next.
 - **Training history is separate from the cache.** The cache can be rebuilt, but the history can't.
 - **Measure each move's delta:** how many pawns it is behind the best move, not just whether it was good. It's 0 for the best move and never negative, so lower is better. Report it separately for popular and good opponent moves, and for positions seen for the first time, to show whether practising one kind helps with the other.
 - **Nudge, don't enforce.** There's no fixed end to a line: you can stop early, play past N, take moves back or change N at any time.
@@ -52,7 +52,7 @@ The numbers are settings in `drill_config.toml`.
   - The goal is to tell good moves from mistakes, not to find the single best move, which isn't well defined without solving chess. So differences within the noise don't matter.
 - **Green or red:** up to 0.3 behind the best is green, and anything more is red. Red means take it back, so that you don't practise positions that come after a bad move. The same 0.3 decides which moves the opponent treats as good.
 - **Stockfish's limit:** depth 20 or 10 seconds, whichever comes first. Two searches run side by side, one for the best move and one for yours, and are compared at the same depth.
-- **Search order:** a search that has started is never interrupted, since that would waste its work. The rest wait in order of urgency: first what you're waiting for (the opponent's move or "Show top moves"), then checks of your moves, missing scores, checks of the opponent's moves, and deeper searches. The newest goes first within each kind. If you leave a position, searches that were only for showing it are dropped, unless they've started.
+- **Search order:** a search that has started is never interrupted, since that would waste its work. The rest wait in order of urgency: first what you're waiting for (the opponent's move, "Show top moves" or an "Ask" button), then checks of your moves, missing scores, checks of the opponent's moves, and deeper searches. The newest goes first within each kind. If you leave a position, searches that were only for showing it are dropped, unless they've started.
   - The cost is that a deeper search can hold up the next one for up to 30 seconds.
 - **Stockfish's memory** is kept from one search to the next, because most positions follow from the one before. In one test of 4 moves along a line (December 2026), checks took 2.75 seconds in total instead of 3.26.
 - **Calling a move bad early:** Stockfish has no error bars, so `early_margins` sets how far past 0.3 a move has to be at each depth. The current values come from only 14 positions. `uv run measure_margins.py` (5 minutes) measures them better.
@@ -66,7 +66,7 @@ The numbers are settings in `drill_config.toml`.
 Everything is worked out from `history.jsonl`, so these rules can change without losing data.
 
 - **Your first try in each position counts, once per line.** Taking back a good move to explore costs nothing, and correcting a bad one doesn't erase it.
-- **"Show top moves" before moving counts as losing 1 pawn.** Afterwards it's free.
+- **"Show top moves" or "Ask Stockfish" before moving counts as losing 1 pawn.** Afterwards it's free.
 - **After you've chosen an opponent move,** the rest of that line is counted separately.
 - **The main number is your total delta over your first N moves:** the average delta at each move number, from the last 50 tries, added up. Counting whole lines instead would leave out the ones you quit after a mistake.
 - **Each delta counts as at most 2 pawns,** so that one blunder can't swamp the rest. Deltas over 1 pawn are also counted separately, since an average can hide them.
@@ -87,19 +87,20 @@ You decide. The app doesn't suggest it yet, because we don't know how far below 
 
 - **Mix deltas from different sources, not scores.** A delta is normally measured from the best move of the same analysis. One analysis often scores the whole position higher, and that cancels out in the delta.
 - **Each move has one delta.** Verdicts and the "Show top moves" arrows both use it, though while Stockfish is still searching, the arrows show its latest results. The exact steps are at the top of `saved_scores.py`.
-- **There are two ways to get it from saved scores,** and the deeper one counts:
+- **Our own Stockfish comes first.** If it has scored a move, its delta counts, even if Lichess claims more depth or the search hit its time limit before depth 20. Lichess doesn't say which version or settings made an analysis, so its depths can't be compared with ours, and going past depth 20 [didn't change much](#how-much-scores-vary).
+- **Otherwise there are two ways to get it from saved scores,** and the deeper one counts:
   - **Direct:** within one analysis of the position before the move. The deepest analysis that lists the move may not be the deepest one there is.
   - **Pair:** the best score before the move against the best score after it, each from its deepest analysis. It's as deep as the shallower of the two.
-  - **Weak spot:** this compares depths that may come from different Stockfish versions, which isn't really valid. An old depth 40 can be worse than a new depth 30. Lichess doesn't say which version made an analysis, so we can't correct for it. Stockfish only gets to check it if the two also conflict.
+  - **Weak spot:** this compares depths that may come from different Stockfish versions, which isn't really valid. An old depth 40 can be worse than a new depth 30. Lichess doesn't say which version made an analysis, so we can't correct for it. Stockfish only gets to check it if the two also conflict, or if you ask.
 - **If those two conflict,** let Stockfish check the move. That means they're more than 0.2 apart, or one is good and the other bad. Of the 538 different moves we'd played by January 2027, 28 had a verdict from Lichess scores that conflict like this. Those are checked when they come up again.
 - **If there's only a pair and it's close to 0.3,** let Stockfish check that too.
-- **A Stockfish result within 0.2 of either one settles the move.** If it's further from both, search again to depth 25 (or 30 seconds), but only the best move and the disputed ones. What's been settled counts before all other scores, even deeper ones, since those may come from older versions of Stockfish.
+- **A Stockfish result within 0.2 of either one settles the move.** If it's further from both, search again to depth 25 (or 30 seconds), but only the best move and the disputed ones. That happens once per disputed move, since the result is saved. It's skipped for the opponent's last move, where our first result is used.
   - This can't notice an unreliable score when nothing saved has the same move to compare it with. Running every search twice would, but costs twice the time.
   - Of the first 12 deeper searches, 9 were because of Lichess scores, mostly from depth 20-26. For 8 of the 11 moves in question, the result was closer to our first search than to Lichess.
 - **If your move isn't on a saved list,** that doesn't make it bad, even if the list reaches past 0.3. Of 7,210 such moves that had a score of their own, 329 were within 0.3 of the best by that score (December 2026, positions popular at 1400-1799).
   - Another analysis of the position may list it, or the position after it may have its own score. If neither settles it, Stockfish checks it.
-  - "Show top moves" still treats a list that reaches past 0.3 as complete, so it can miss a good move.
-- **"Choose opponent move" arrows** also use shallow scores and close calls, since Stockfish doesn't check those moves.
+  - "Show top moves" still treats a list that reaches past 0.3 as complete, so it can miss a good move. "Ask Stockfish" doesn't.
+- **"Choose opponent move" arrows** also use shallow scores and close calls, since Stockfish doesn't check those moves unless you ask.
 
 ### How much scores vary
 
@@ -230,6 +231,10 @@ Drag pieces to play, and the opponent replies. It needs both indexes in `data/` 
 - **The opponent's last move:** on your turn, a small line above "Your move." shows how far it was behind the best and how often it's played at 1400-1799. If nothing saved has it, it's worked out from the score after your move and the score after theirs, once Stockfish has found both. Those come from two searches, so it's rougher than your own verdicts. If one of them isn't available, Stockfish checks the move itself, after everything more urgent. These checks don't count in your stats.
 - **Late verdicts:** if an earlier move turns out to be bad after you've played on, it's listed with a "Go back" button. The move list is colored by verdict too.
 - **Show top moves:** draws an arrow for each of the best moves in this position, up to 8, including bad ones. If the saved lists don't reach past 0.3 behind the best, Stockfish searches, and the arrows update live. Otherwise you see what's saved, which can be fewer than 8.
+- **Ask Stockfish:** use this when Lichess's numbers look wrong or incomplete. It lists the 8 best moves with our own Stockfish, and the arrows update live. Moves that only Lichess listed are left out. When you choose the opponent's moves, it updates their arrows instead, and moves outside the best 8 keep the number they had.
+  - It works once per position, since the answer is saved. After that, it's disabled.
+  - It usually takes 5-10 seconds. If Stockfish disagrees with Lichess about a move, a longer search follows, for up to 30 seconds more.
+- **Ask,** beside the opponent's last move: checks that move with our own Stockfish. It's only there if the number came from Lichess, or from two separate searches.
 - **Practise my first N moves:** the arrows change N. New game turns green once you've made N moves.
 - **Stats:** your delta by move number and situation, next to a typical player's, and the positions that cost you most.
 - **Choose opponent move:** shows every move the opponent might play as an arrow, and as a button that adds how often it's played.

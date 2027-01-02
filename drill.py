@@ -104,6 +104,8 @@ def create_app(config, judge, opponent, history, typical, settings_file):
             "lead": piece_lead(board),
             "score": score,
             "depth": depth,
+            # Whether our own Stockfish has listed the best moves here.
+            "asked": judge.saved.listed_by_stockfish(board),
             "over": outcome.termination.name.replace("_", " ").lower() if outcome else None,
         })
 
@@ -148,11 +150,17 @@ def create_app(config, judge, opponent, history, typical, settings_file):
 
     @app.post("/api/last_delta")
     def last_delta():
-        """How bad the opponent's last move is. Ask again until it's done."""
-        board = read_moves(request.get_json()["moves"])
-        move = board.pop()
-        delta, done = judge.their_delta(board, move)
-        return jsonify({"delta": None if delta is None else delta / 100, "done": done})
+        """How bad the opponent's last move is. Ask again until it's done. With `ask`,
+        only our own Stockfish's answer will do."""
+        body = request.get_json()
+        board = read_moves(body["moves"])
+        move, error = board.pop(), None
+        if body.get("ask"):
+            delta, done, error = judge.ask_their_delta(board, move)
+        else:
+            delta, done = judge.their_delta(board, move)
+        return jsonify({"delta": None if delta is None else delta / 100, "done": done,
+                        "asked": judge.saved.from_stockfish(board, move), "error": error})
 
     @app.post("/api/options")
     def options():
@@ -168,10 +176,13 @@ def create_app(config, judge, opponent, history, typical, settings_file):
 
     @app.post("/api/top")
     def top():
-        """The best moves here, good or not. Ask again until it's done."""
-        board = read_moves(request.get_json()["moves"])
-        moves, done, depth, error = judge.list_top(board)
+        """The best moves here, good or not. Ask again until it's done. With `ask`, only
+        our own Stockfish's answer will do."""
+        body = request.get_json()
+        board = read_moves(body["moves"])
+        moves, done, depth, error = judge.list_top(board, body.get("ask", False))
         return jsonify({
+            "asked": judge.saved.listed_by_stockfish(board),
             "moves": [{"uci": move.uci(), "san": board.san(move), "delta": delta / 100}
                       for move, delta in moves.items()],
             "score": score_text(judge.listing_score(board)), "done": done, "depth": depth, "error": error})

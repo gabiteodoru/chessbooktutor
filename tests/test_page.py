@@ -291,7 +291,7 @@ def test_opponents_last_move_is_described(choosing, world):
     choosing.play("e2e4")
     assert choosing.page.text_content("#last-move") == ""
     choosing.play("c7c5")
-    choosing.wait_text("#last-move", "1... c5: -0.1, played 25% of the time")
+    choosing.wait_text("#last-move", "1... c5: -0.1 Ask, played 25% of the time")
     choosing.play("a2a3", "a7a6")  # nothing is known about this one
     choosing.wait_text("#last-move", "2... a6: checking…, too few games")
     # The score after your move, from checking it, and the one after theirs are enough.
@@ -304,8 +304,73 @@ def test_opponents_last_move_is_described(choosing, world):
         else:
             world.stockfish.finish(depth=20, scores=as_moves({"g1f3": 50}))
         choosing.page.wait_for_timeout(300)
-    choosing.wait_text("#last-move", "2... a6: -0.4, too few games")
+    choosing.wait_text("#last-move", "2... a6: -0.4 Ask, too few games")
     assert [e["move"] for e in world.events("verdict")] == ["e2e4", "a2a3"]  # only yours
+
+
+def test_asking_about_the_opponents_last_move(choosing, world):
+    choosing.play("e2e4", "c7c5")
+    choosing.wait_text("#last-move", "1... c5: -0.1 Ask")
+    button = choosing.page.locator("#last-move button")
+    button.click()
+    choosing.wait_text("#last-move", "checking…")
+    assert button.count() == 0
+    world.stockfish.finish(error="crashed")
+    choosing.wait_text("#turn", "Stockfish failed: crashed")
+    choosing.wait_text("#last-move", "-0.1 Ask")
+    button.click()
+    choosing.wait_text("#last-move", "checking…")
+    best = {"best": chess.Move.from_uci("e7e5"), "best_score": 20, "bad": False}
+    world.stockfish.progress(depth=9, score=60, delta=40, **best)
+    choosing.wait_text("#last-move", "-0.4 so far")
+    world.stockfish.finish(depth=20, score=50, delta=30, **best)
+    choosing.wait_text("#last-move", "1... c5: -0.3, ")
+    assert button.count() == 0
+    assert [e["move"] for e in world.events("verdict")] == ["e2e4"]
+
+
+EIGHT = ("e7e5", "c7c5", "e7e6", "c7c6", "d7d5", "g8f6", "d7d6", "g7g6")
+
+
+def test_asking_for_your_top_moves(ui, world):
+    first = ("e2e4", "d2d4", "g1f3", "b1c3", "c2c4", "g2g3", "b2b3", "a2a3")
+    ui.page.click("#top")  # Lichess's list is enough for this
+    ui.page.wait_for_function("best?.done")
+    assert not world.stockfish.searches
+    ui.page.click("#ask")
+    ui.wait_text("#turn", "Looking for top moves")
+    assert ui.page.is_disabled("#ask")
+    world.stockfish.wait_for_listing()
+    world.stockfish.progress(depth=9, scores=as_moves({uci: 0 for uci in first}))
+    ui.wait_text("#turn", "depth 9")
+    assert ui.page.locator("#overlay .label text").all_text_contents() == ["0"] * 8
+    world.stockfish.finish(
+        depth=20, scores=as_moves({uci: 20 - 10 * i for i, uci in enumerate(first)}))
+    ui.page.wait_for_function("best.done")
+    assert ui.page.locator("#overlay .label text").all_text_contents() == [
+        "0", "-0.1", "-0.2", "-0.3", "-0.4", "-0.5", "-0.6", "-0.7"]
+    assert ui.page.is_disabled("#ask")  # nothing left to ask
+    assert len(world.events("help")) == 2
+
+
+def test_asking_when_you_choose_the_opponents_move(choosing, world):
+    world.popularity.add("e2e4", {"e7e5": 150, "b8c6": 50, "a7a6": 20})
+    choosing.play("e2e4")
+    choosing.page.wait_for_function("options.length > 0")
+    page, buttons = choosing.page, choosing.page.locator("#options button")
+    page.click("#ask")
+    world.stockfish.wait_for_listing()
+    world.stockfish.progress(depth=9, scores=as_moves({"e7e5": 0, "c7c5": 20}))
+    choosing.wait_text("#turn", "Asking Stockfish, depth 9")
+    choosing.wait_text("#options", "c5 -0.2")
+    world.stockfish.finish(
+        depth=20, scores=as_moves({uci: 20 + 10 * i for i, uci in enumerate(EIGHT)}))
+    page.wait_for_function("best.done")
+    texts = buttons.all_text_contents()
+    assert "c5 -0.1 · 0%" in texts and "e6 -0.2 · 0%" in texts  # e6 is new
+    assert "Nc6 ? · 23%" in texts  # not among the best 8, so it stays as it was
+    assert page.is_disabled("#ask")
+    assert not world.stockfish.searches and not world.events("help")
 
 
 def test_new_game_turns_green_at_n_and_settings_are_kept(ui, world):

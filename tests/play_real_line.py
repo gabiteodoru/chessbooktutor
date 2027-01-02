@@ -4,7 +4,7 @@
 # ///
 """Play a line in the real app, to see what the fakes in fakes.py can't show.
 
-Run with: uv run tests/play_real_line.py [--moves "e4 e5 ..."] [--screenshot app.png]
+Run with: uv run tests/play_real_line.py [--moves "e4 e5 ..."] [--ask] [--screenshot app.png]
 
 It uses the real saved scores and Stockfish, but starts with an empty history and
 live cache, which are temporary, and doesn't ask Lichess for anything. You play
@@ -55,9 +55,26 @@ def play(page, moves):
             print(f"{name}: {check['delta']} behind, {check['source']} depth {check['depth']}")
 
 
+def ask(page):
+    """Click the buttons that ask Stockfish."""
+    def click(selector, until):
+        label, start = page.inner_text(selector), time.monotonic()
+        page.click(selector)
+        page.wait_for_function(until)
+        print(f"{time.monotonic() - start:5.1f}s  {label}: {page.inner_text('#last-move')} "
+              f"{page.inner_text('#options')!r} {page.inner_text('#turn')}")
+
+    page.wait_for_function("isMine(ply) ? theirs?.done : options.length")
+    if page.locator("#last-move button").count():
+        click("#last-move button", "theirs.done")
+    if page.is_enabled("#ask"):
+        click("#ask", "best?.done")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--moves", default=LINE)
+    parser.add_argument("--ask", action="store_true", help="click the \"Ask\" buttons at the end")
     parser.add_argument("--screenshot", help="where to save a picture of the end")
     args = parser.parse_args()
     board = chess.Board()
@@ -84,6 +101,8 @@ def main():
             page.on("pageerror", lambda error: print(f"Error on the page: {error}"))
             page.goto(f"http://127.0.0.1:{server.server_port}")
             play(page, moves)
+            if args.ask:
+                ask(page)
             if args.screenshot:
                 page.screenshot(path=args.screenshot)
         finally:

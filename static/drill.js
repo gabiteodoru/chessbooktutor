@@ -11,7 +11,7 @@ let told = new Set(); // plies of bad moves you've already been told about
 let overAt = null; // ply at which the game ended, if it did
 let position = null; // server's answer for the current position; null while loading
 let options = []; // the opponent's possible moves, when you choose them
-let best = null; // answer to "Show top moves" for this position
+let best = null; // answer to "Show top moves" or "Ask Stockfish" for this position
 let scoring = false; // whether Stockfish is finding this position's score
 let theirs = null; // how bad and popular the opponent's last move was, on your turn
 let problem = ""; // what went wrong, if something did
@@ -207,30 +207,63 @@ async function findScore() {
 }
 
 // Ask how good the opponent's last move was, and keep asking while Stockfish is
-// working.
-async function findTheirDelta() {
+// working. With `ask`, only our own Stockfish's answer will do, not Lichess's.
+async function findTheirDelta(ask = false) {
   const mine = version;
   while (mine === version) {
-    const answer = await request("/api/last_delta", { moves: moves.slice(0, ply) });
+    const answer = await request("/api/last_delta", { moves: moves.slice(0, ply), ask });
     if (mine !== version) return;
     Object.assign(theirs, answer);
+    if (answer.error) problem = `Stockfish failed: ${answer.error}`;
     draw();
     if (answer.done) return;
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
 }
 
-// List the best moves here, and keep asking while Stockfish is working.
-async function showTop() {
+// The "Ask" button beside the opponent's last move.
+async function askTheirDelta() {
   const mine = version;
+  const before = { ...theirs };
+  problem = "";
+  Object.assign(theirs, { delta: null, done: false });
+  draw();
+  try {
+    await findTheirDelta(true);
+  } catch (error) {
+    if (mine !== version) return;
+    problem = describeError(error);
+    theirs = before;
+    draw();
+  }
+}
+
+// List the best moves here, and keep asking while Stockfish is working. With `ask`,
+// only our own Stockfish's answer will do. That also works when you choose the
+// opponent's moves, and updates their arrows instead of adding others.
+async function showTop(ask = false) {
+  const mine = version;
+  if (ask) problem = "";
   best = { moves: [], done: false };
   draw();
-  await log("help");
+  if (isMine(ply)) await log("help");
   while (mine === version) {
     try {
-      const answer = await request("/api/top", { moves: moves.slice(0, ply) });
+      const here = moves.slice(0, ply);
+      const answer = await request("/api/top", { moves: here, ask });
       if (mine !== version) return;
+      if (!isMine(ply)) {
+        const found = new Map(answer.moves.map((move) => [move.uci, move.delta]));
+        options = options.map((option) => (
+          { ...option, delta: found.get(option.uci) ?? option.delta }));
+        if (answer.done) { // now there can be more good moves, in another order
+          const updated = await request("/api/options", { moves: here });
+          if (mine !== version) return;
+          options = updated;
+        }
+      }
       best = answer;
+      position.asked = answer.asked;
       problem = answer.error ? `Stockfish failed: ${answer.error}` : problem;
     } catch (error) {
       if (mine !== version) return;
@@ -253,10 +286,19 @@ function draw() {
   $id("next").disabled = stepTarget(1) === null;
   $id("copy").disabled = !position || ply === 0;
   $id("top").disabled = !position || !isMine(ply) || Boolean(position.over) || Boolean(best);
+  drawAsk();
   $id("new").classList.toggle("ready", myMovesPlayed() >= n);
   $id("n").textContent = n;
   $id("n-down").disabled = n <= 1;
   $id("n-up").disabled = n >= maxN;
+}
+
+// "Ask Stockfish" works once per position, since the answer is saved.
+function drawAsk() {
+  $id("ask").disabled = !position || position.asked || Boolean(position.over)
+    || (!isMine(ply) && isRandom()) || Boolean(best && !best.done);
+  $id("ask").title = position?.asked ? "Stockfish has already listed the best moves here"
+    : "List the best moves with our own Stockfish, not Lichess's scores";
 }
 
 // What each player has taken, at their end of the board, and who's ahead.
@@ -322,12 +364,17 @@ function describeCheck(at) {
 }
 
 // The opponent's last move, e.g. "1... c5: -0.1, played 16% of the time", with the
-// number colored like the arrows.
+// number colored like the arrows. After a number that isn't from our own Stockfish,
+// there's a button to ask it.
 function describeTheirs() {
-  const { delta, share, done } = theirs;
+  const { delta, share, done, asked } = theirs;
   const number = text("span", delta !== null ? deltaLabel(delta) : done ? "no score" : "checking…");
   number.style.color = deltaColor(delta);
+  const ask = text("button", "Ask");
+  ask.title = "Have our own Stockfish check this move";
+  ask.onclick = askTheirDelta;
   return [`${moveName(ply - 1)}: `, number, delta !== null && !done ? " so far" : "",
+    ...(done && !asked ? [" ", ask] : []),
     share === null ? ", too few games to tell how popular" : `, played ${formatShare(share)} of the time`];
 }
 
@@ -355,12 +402,18 @@ function drawStatus() {
   if (position?.over) parts.push(`Game over: ${position.over}.`);
   else if (position) parts.push(isMine(ply) ? "Your move." : "Opponent to move.");
   if (best) {
-    if (!best.done) parts.push(`Looking for top moves${best.depth ? `, depth ${best.depth}` : ""}…`);
-    else if (!best.moves.length) parts.push("No top moves found.");
+    const doing = isMine(ply) ? "Looking for top moves" : "Asking Stockfish";
+    if (!best.done) parts.push(`${doing}${best.depth ? `, depth ${best.depth}` : ""}…`);
+    else if (isMine(ply) && !best.moves.length) parts.push("No top moves found.");
   }
   $id("turn").textContent = parts.filter(Boolean).join(" ");
   if (refused) $id("turn").append(" ", text("span", refused, "bad"));
-  $id("last-move").replaceChildren(...(theirs ? describeTheirs() : []));
+  // Only redraw when something changed, so that a click isn't lost.
+  const theirKey = theirs ? JSON.stringify([ply, moveName(ply - 1), theirs]) : "";
+  if ($id("last-move").dataset.key !== theirKey) {
+    $id("last-move").dataset.key = theirKey;
+    $id("last-move").replaceChildren(...(theirs ? describeTheirs() : []));
+  }
 
   // Earlier moves that turned out to be bad after you'd played on.
   const late = [];
@@ -394,6 +447,10 @@ function drawMoves() {
     list.lastChild.append(span);
   });
 
+  // Only redraw when something changed, so that a click isn't lost.
+  const key = JSON.stringify(options);
+  if ($id("options").dataset.key === key) return;
+  $id("options").dataset.key = key;
   $id("options").replaceChildren(...options.map((option) => {
     const button = document.createElement("button");
     const share = option.share === null ? "" : ` · ${formatShare(option.share)}`;
@@ -429,7 +486,7 @@ function deltaColor(delta) {
 let drawnOverlay = "";
 
 function drawOverlay() {
-  const arrows = [...options, ...(best?.moves ?? [])];
+  const arrows = isMine(ply) ? best?.moves ?? [] : options;
   const last = ply > 0 ? moves[ply - 1] : "";
   // Only redraw when something changed, so that a click isn't lost.
   const check = position?.check;
@@ -562,7 +619,8 @@ async function start() {
   $id("next").onclick = () => step(1);
   $id("new").onclick = clickNew;
   $id("copy").onclick = copyMoves;
-  $id("top").onclick = showTop;
+  $id("top").onclick = () => showTop();
+  $id("ask").onclick = () => showTop(true);
   $id("n-down").onclick = () => setN(n - 1);
   $id("n-up").onclick = () => setN(n + 1);
   for (const color of ["white", "black"]) {

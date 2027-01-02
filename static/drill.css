@@ -59,6 +59,7 @@ main {
 #status { min-height: 7.5em; }
 #status p { margin: 0; }
 #last-move { min-height: 1.5em; } /* so "Your move." doesn't jump when it's filled in */
+#last-move button { font-size: 0.85em; line-height: 1.2; padding: 0 6px; }
 #search { color: #666; font-variant-numeric: tabular-nums; }
 .good { color: #15803d; }
 .bad { color: #b91c1c; }

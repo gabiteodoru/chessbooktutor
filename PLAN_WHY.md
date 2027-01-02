@@ -32,7 +32,7 @@ Settled with Gabi on 1 January 2027. What's most useful is still being explored,
 
 **Starting and leaving**
 
-- **Two buttons:** "Why ♙?" and "Why ♟?", for White's last move and Black's. The computer often replies instantly, so you usually press one after both sides have moved. Each goes straight to its own move, so you never have to take anything back first, and only that move is searched. Where the buttons go doesn't matter much.
+- **Two buttons:** "Why ♙?" and "Why ♟?", for White's last move and Black's. The computer often replies instantly, so you usually press one after both sides have moved. Each goes straight to its own move, so you never have to take anything back first, and only that move is searched. They go in their own row, above "Take back", so they stay visible while the cards replace everything below.
 - **The pressed button stays pressed.** Pressing it again brings back the game exactly as it was. Pressing the other one goes to the other move.
 - **The game is frozen while you explore.** The computer doesn't move, and you play both sides. If it hadn't replied yet, it does so when you leave.
 - **The board looks different,** such as a colored border, because playing a move now opens a branch.
@@ -84,6 +84,8 @@ One function that returns the line for a position or move, or nothing if it need
 - **Verdicts from Lichess have no line.** The scores index leaves the continuations out (see `build_scores.py`), and older SF results have none either. So "Why?" often needs a search first, even for a move that's already judged.
 - **A line also covers the position after its first move,** at about one depth less.
 - **New searches go through `Judge`,** which decides what to search. You're waiting for them, so their urgency is `WAITED_FOR`. They can still wait up to 30 seconds behind a deeper search, since nothing is interrupted.
+- **A saved delta isn't enough here: it needs a line.** `Judge.ask_their_delta()` is a model for this. It also accepts only some saved answers, and searches if there isn't one.
+- **That search can change the delta you're asking about,** since SF's results count before LC's.
 - **`look_at()` drops searches for positions that aren't on the board.** Exploring needs its own rule.
 
 ### 5. Build "Why?"
